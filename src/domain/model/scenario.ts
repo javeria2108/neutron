@@ -10,6 +10,7 @@ export interface ServiceNode {
   queueCapacity: number
   baseFailureRate: number
   cacheHitRate?: number
+  joinRequiredSuccesses?: number
 }
 
 export interface Dependency {

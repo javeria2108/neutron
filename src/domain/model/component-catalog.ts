@@ -24,8 +24,8 @@ export const componentCatalog = [
   entry('Object Storage', 'planned', 'Models object reads and writes with distinct latency and throughput.', ['S3', 'blob storage']),
   entry('Read Replica', 'planned', 'Serves reads subject to replication lag and availability.', ['database replica']),
   entry('Sharded Store', 'planned', 'Routes operations to partitions by key and models partition-specific failures.', ['partitioned database']),
-  entry('Parallel Fan-out', 'planned', 'Starts independent downstream calls at the same virtual time.', ['scatter']),
-  entry('Join', 'planned', 'Continues after a specified set or quorum of parallel calls completes.', ['gather', 'fan-in']),
+  entry('Parallel Fan-out', 'request-response', 'Starts independent downstream calls together. An optional directly connected Join sets the success quorum.', ['scatter']),
+  entry('Join', 'request-response', 'Continues after all branches succeed or a configured quorum succeeds. Connect directly from a Parallel Fan-out.', ['gather', 'fan-in']),
   entry('Scheduler', 'planned', 'Triggers independent work according to a virtual-time schedule.', ['cron', 'scheduled job']),
   entry('Regional Router', 'request-response', 'Tries downstream targets in connection order and fails over when a target call fails.', ['global traffic manager']),
 ] as const

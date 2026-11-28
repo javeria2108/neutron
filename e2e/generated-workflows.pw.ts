@@ -104,6 +104,42 @@ test('a generated regional router shows fallback order and records failovers', a
   await expect(comparison.getByRole('row', { name: /Success rate/ }).getByRole('cell').nth(1)).toHaveText('100%')
 })
 
+test('a generated Join uses the quorum set in the inspector', async ({ page }) => {
+  await stubCloud(page, () => ({
+    title: 'Parallel services', assumptions: 'Both branches are required by default.',
+    nodes: [
+      { id: 'gateway', name: 'Gateway', kind: 'Gateway' },
+      { id: 'fan', name: 'Parallel lookup', kind: 'Parallel Fan-out' },
+      { id: 'first', name: 'First branch', kind: 'Service' },
+      { id: 'second', name: 'Second branch', kind: 'Service' },
+      { id: 'join', name: 'Gather results', kind: 'Join' },
+    ],
+    edges: [
+      { source: 'gateway', target: 'fan' },
+      { source: 'fan', target: 'first' },
+      { source: 'fan', target: 'second' },
+      { source: 'fan', target: 'join' },
+    ],
+  }))
+  await page.goto('/')
+  const prompt = page.getByLabel('Architecture prompt')
+  await prompt.fill('Design two parallel branches and a join')
+  await page.getByRole('button', { name: 'Generate ↗' }).click()
+  await page.getByRole('button', { name: 'Replace canvas' }).click()
+  await prompt.fill('Take Second branch down for 10 seconds')
+  await page.getByRole('button', { name: 'Preview experiment' }).click()
+  await page.getByRole('button', { name: 'Run experiment' }).click()
+  const success = page.getByRole('row', { name: /Success rate/ }).getByRole('cell').nth(1)
+  await expect(success).toHaveText('83.33%')
+
+  await page.locator('.react-flow__node[data-id="join"]').click()
+  await page.getByLabel('Required branch successes (0 for all)').fill('1')
+  await page.getByRole('button', { name: 'Save settings' }).click()
+  await page.getByRole('button', { name: 'Run simulation' }).click()
+  await expect(success).toHaveText('100%')
+  await expect(page.locator('#baseline-results').getByRole('cell', { name: 'fan-out-complete', exact: true })).toBeVisible()
+})
+
 test('cloud explanations display verified citations and reject unknown evidence', async ({ page }) => {
   let invalid = false
   await stubCloud(page, () => ({ claims: [{

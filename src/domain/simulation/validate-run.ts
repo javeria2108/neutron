@@ -53,6 +53,10 @@ export function validateTopology(scenario: Scenario) {
         !Number.isFinite(node.cacheHitRate) || node.cacheHitRate < 0 || node.cacheHitRate > 1)) {
       throw new SimulationError(node.name + ' hit probability must be between 0 and 1 and belongs on a Cache.')
     }
+    if (node.joinRequiredSuccesses !== undefined) {
+      if (node.kind !== 'Join') throw new SimulationError('A success quorum belongs on a Join.')
+      integer(node.joinRequiredSuccesses, 0, 8, node.name + ' success quorum')
+    }
   }
   const validated: Dependency[] = []
   for (const edge of edges) {
@@ -75,6 +79,26 @@ export function validateTopology(scenario: Scenario) {
   const unrouted = nodes.find(node => (node.kind === 'Load Balancer' || node.kind === 'Regional Router') &&
     !edges.some(edge => edge.source === node.id))
   if (unrouted) throw new SimulationError('Connect ' + unrouted.name + ' to at least one routing target.')
+  const byId = new Map(nodes.map(node => [node.id, node]))
+  for (const node of nodes) {
+    if (node.kind === 'Join') {
+      const incoming = edges.filter(edge => edge.target === node.id)
+      if (incoming.length !== 1 || byId.get(incoming[0].source)?.kind !== 'Parallel Fan-out') {
+        throw new SimulationError(node.name + ' must connect directly from exactly one Parallel Fan-out.')
+      }
+    }
+    if (node.kind === 'Parallel Fan-out') {
+      const outgoing = edges.filter(edge => edge.source === node.id)
+      const joins = outgoing.filter(edge => byId.get(edge.target)?.kind === 'Join')
+      const branches = outgoing.length - joins.length
+      if (branches < 2 || joins.length > 1) {
+        throw new SimulationError(node.name + ' requires at least two branches and supports one optional Join.')
+      }
+      if (joins.length && (byId.get(joins[0].target)?.joinRequiredSuccesses ?? 0) > branches) {
+        throw new SimulationError('Join success quorum cannot exceed the number of branches.')
+      }
+    }
+  }
   integer(workload.durationMs, 1, 600000, 'Workload duration')
   integer(workload.arrivalRatePerSecond, 0, 1000, 'Arrival rate')
   integer(workload.seed, 0, 0xffffffff, 'Seed')

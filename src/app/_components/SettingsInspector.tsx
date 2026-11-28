@@ -112,6 +112,8 @@ export function SettingsInspector({ scenario, selected, message, report, onApply
               "any",
             )}
             {service.kind === "Cache" && field("Cache hit probability (0 to 1)", "cacheHitRate", service.cacheHitRate ?? 0, "any")}
+            {service.kind === "Parallel Fan-out" && <p>Connect at least two branch targets and an optional Join directly to this node.</p>}
+            {service.kind === "Join" && field("Required branch successes (0 for all)", "joinRequiredSuccesses", service.joinRequiredSuccesses ?? 0)}
           </>
         )}
         {edge && (

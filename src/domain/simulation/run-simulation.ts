@@ -7,6 +7,7 @@ type Outcome = 'success' | 'failed' | 'timeout' | 'rejected'
 type Kind = BreakerTransition | 'outage-hit' | 'fast-fail' | 'arrival' | 'service-start' | 'service-complete' | 'service-finished' | 'queued' | 'queue-drop'
   | 'attempt' | 'timeout' | 'response' | 'retry' | 'late-response' | 'root-finished' | 'job-accepted' | 'job-finished'
   | 'cache-hit' | 'cache-miss' | 'route-selected' | 'route-failover'
+  | 'fan-out-start' | 'fan-out-complete'
 interface TraceEvent {
   callerId?: string
   routeTargetId?: string
@@ -159,6 +160,30 @@ export function runSimulation(draft: Scenario) {
       })
     }
 
+    function fanOut() {
+      const join = service.dependencies.find(edge => services.get(edge.target)?.node.kind === 'Join')
+      const branches = service.dependencies.filter(edge => edge !== join)
+      const required = (join && services.get(join.target)?.node.joinRequiredSuccesses) || branches.length
+      let remaining = branches.length
+      let successes = 0
+      let firstFailure: Outcome | undefined
+      let settled = false
+      record(call, 'fan-out-start')
+      for (const branch of branches) attempt(call, branch, 0, outcome => {
+        if (settled) return
+        remaining--
+        if (outcome === 'success') successes++
+        else firstFailure ??= outcome
+        if (successes >= required || remaining === 0) {
+          settled = true
+          const result = successes >= required ? 'success' : firstFailure ?? 'failed'
+          record(call, 'fan-out-complete', result)
+          if (join && result === 'success') attempt(call, join, 0, finish)
+          else finish(result)
+        }
+      })
+    }
+
     const outage = scenario.faults.some(fault => fault.targetId === call.node.id && fault.startMs <= now && now < fault.endMs)
     if (outage) record(call, 'outage-hit')
     schedule(call.node.processingLatencyMs, 0, () => {
@@ -170,6 +195,7 @@ export function runSimulation(draft: Scenario) {
         return route(index)
       }
       if (!failed && call.node.kind === 'Regional Router') return route(0)
+      if (!failed && call.node.kind === 'Parallel Fan-out') return fanOut()
       if (!failed && call.node.kind === 'Cache') {
         const hit = failureSample(workload.seed, JSON.stringify(['cache', call.node.id, call.requestId])) <
           (call.node.cacheHitRate ?? 0)
@@ -256,7 +282,7 @@ export function runSimulation(draft: Scenario) {
   }
   latencies.sort((a, b) => a - b)
   const percentile = (fraction: number) => latencies[Math.ceil(fraction * latencies.length) - 1] ?? null
-  return freezeTree({ engineVersion: '1.4', scenario, faultTimeline, trace,
+  return freezeTree({ engineVersion: '1.5', scenario, faultTimeline, trace,
     metrics: { ...metrics, p50Ms: percentile(0.5), p95Ms: percentile(0.95), p99Ms: percentile(0.99) } })
 }
 

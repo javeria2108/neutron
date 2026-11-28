@@ -92,3 +92,7 @@ Engine 1.3 samples hits per request and Cache node so comparisons and retries pr
 ## ADR-019: Round-robin routing and ordered failover
 
 Engine 1.4 uses downstream edge order as routing order. A Load Balancer dispatches once per lookup, while a Regional Router exhausts each edge's policy before trying the next target. The inspector shows route order, and recorded selections and failovers carry a target ID.
+
+## ADR-020: Parallel branches and explicit Join continuation
+
+Engine 1.5 starts all non-Join edges of a Parallel Fan-out at the same virtual time. An optional direct Join edge runs once after all branches succeed or its configured success quorum is reached. An early quorum leaves outstanding calls running under their original edge policies. If the threshold is missed after all branches finish, the fan-out returns the first unsuccessful outcome it received.

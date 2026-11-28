@@ -28,6 +28,7 @@ export const serviceSettings = z.object({
   queueCapacity: integer(...simulationLimits.queueCapacity),
   baseFailureRate: z.coerce.number().min(0).max(1),
   cacheHitRate: z.coerce.number().min(0).max(1).optional(),
+  joinRequiredSuccesses: integer(0, 8).optional(),
 });
 export const edgeSettings = z.object({
   timeoutMs: integer(...simulationLimits.timeoutMs),
@@ -80,6 +81,9 @@ export function updateService(
   const settings = serviceSettings.parse(service);
   if (service.kind !== "Cache" && settings.cacheHitRate !== undefined) {
     throw new Error("Only Cache components have a hit probability.");
+  }
+  if (service.kind !== "Join" && settings.joinRequiredSuccesses !== undefined) {
+    throw new Error("Only Join components have a success quorum.");
   }
   return {
     ...scenario,

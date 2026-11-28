@@ -8,6 +8,7 @@ const eventKinds = new Set([
   "circuit-open", "circuit-half-open", "circuit-close", "root-finished",
   "job-accepted", "job-finished",
   "cache-hit", "cache-miss", "route-selected", "route-failover",
+  "fan-out-start", "fan-out-complete",
 ]);
 
 async function evidenceFor(label: string, run: RunResult) {
@@ -23,7 +24,7 @@ async function evidenceFor(label: string, run: RunResult) {
     }
     const workerFinished = event.kind === "service-finished" && workers.has(event.nodeId);
     if (!workerFinished && !eventKinds.has(event.kind)) continue;
-    const terminal = workerFinished || event.kind === "job-finished" || event.kind === "root-finished";
+    const terminal = workerFinished || event.kind === "job-finished" || event.kind === "root-finished" || event.kind === "fan-out-complete";
     const kind = terminal ? `${event.kind}:${event.outcome}` : event.kind;
     if (!byKind.has(kind)) byKind.set(kind, event);
   }
