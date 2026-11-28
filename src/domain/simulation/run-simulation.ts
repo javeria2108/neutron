@@ -1,4 +1,4 @@
-import { defaultReplicationLagMs, objectStorageDefaults, type Dependency, type Scenario, type ServiceNode } from '../model/scenario'
+import { defaultReplicationLagMs, defaultShardKeyCount, objectStorageDefaults, type Dependency, type Scenario, type ServiceNode } from '../model/scenario'
 import { CircuitBreaker, type BreakerTransition } from './circuit-breaker'
 import { EventQueue } from './event-queue'
 import { SimulationError, validateRun } from './validate-run'
@@ -12,6 +12,7 @@ type Kind = BreakerTransition | 'outage-hit' | 'fast-fail' | 'arrival' | 'servic
   | 'object-read' | 'object-write'
   | 'primary-write' | 'replica-applied' | 'replica-fresh-read' | 'replica-stale-read'
   | 'pool-unavailable' | 'pool-saturated'
+  | 'shard-routed' | 'shard-finished'
 interface TraceEvent {
   callerId?: string
   routeTargetId?: string
@@ -19,6 +20,7 @@ interface TraceEvent {
   streamConsumerId?: string
   primaryVersion?: number
   replicaVersion?: number
+  shardKey?: number
   id: number
   timeMs: number
   requestId: number
@@ -42,7 +44,7 @@ interface Stream {
   consumers: { edge: Dependency; offset: number; active: boolean }[]
 }
 
-function failureSample(seed: number, key: string) {
+function seededSample(seed: number, key: string) {
   let hash = (2166136261 ^ seed) >>> 0
   for (let index = 0; index < key.length; index++) {
     hash = Math.imul(hash ^ key.charCodeAt(index), 16777619)
@@ -78,7 +80,7 @@ export function runSimulation(draft: Scenario) {
   const faultTimeline: { timeMs: number; targetId: string; kind: 'outage-start' | 'outage-end' }[] = []
   const trace: TraceEvent[] = []
   const latencies: number[] = []
-  const metrics = { attempted: 0, success: 0, failed: 0, timeout: 0, rejected: 0, retries: 0, queueDrops: 0, fastFailures: 0, circuitOpens: 0, jobsCompleted: 0, jobsFailed: 0, peakBacklog: 0, cacheHits: 0, cacheMisses: 0, routeFailovers: 0, peakStreamLag: 0, objectReads: 0, objectWrites: 0, primaryWrites: 0, replicaReads: 0, staleReplicaReads: 0, poolUnavailable: 0, poolSaturated: 0 }
+  const metrics = { attempted: 0, success: 0, failed: 0, timeout: 0, rejected: 0, retries: 0, queueDrops: 0, fastFailures: 0, circuitOpens: 0, jobsCompleted: 0, jobsFailed: 0, peakBacklog: 0, cacheHits: 0, cacheMisses: 0, routeFailovers: 0, peakStreamLag: 0, objectReads: 0, objectWrites: 0, primaryWrites: 0, replicaReads: 0, staleReplicaReads: 0, poolUnavailable: 0, poolSaturated: 0, shardRequests: 0, shardFailures: 0 }
   let backlog = 0
   const brokers = new Map<string, { pending: number; nextConsumer: number }>()
   const streams = new Map<string, Stream>()
@@ -90,7 +92,7 @@ export function runSimulation(draft: Scenario) {
     queue.enqueue(now + delay, priority, action)
   }
 
-  function record(call: Call, kind: Kind, outcome?: Outcome, details?: Pick<TraceEvent, 'routeTargetId' | 'streamOffset' | 'streamConsumerId' | 'primaryVersion' | 'replicaVersion'>) {
+  function record(call: Call, kind: Kind, outcome?: Outcome, details?: Pick<TraceEvent, 'routeTargetId' | 'streamOffset' | 'streamConsumerId' | 'primaryVersion' | 'replicaVersion' | 'shardKey'>) {
     if (trace.length >= 200000) throw new SimulationError('Trace limit reached. Reduce the workload.')
     trace.push({ id: trace.length + 1, timeMs: now, requestId: call.requestId,
       callerId: call.callerId, attemptId: call.attemptId, nodeId: call.node.id, kind, outcome,
@@ -283,6 +285,20 @@ export function runSimulation(draft: Scenario) {
       finish('rejected')
     }
 
+    function dispatchShard() {
+      const shardKey = (call.requestId - 1) % (call.node.shardKeyCount ?? defaultShardKeyCount)
+      const sample = seededSample(workload.seed, JSON.stringify(['shard', call.node.id, shardKey]))
+      const partition = service.dependencies[Math.floor(sample * service.dependencies.length)]
+      const details = { shardKey, routeTargetId: partition.target }
+      metrics.shardRequests++
+      record(call, 'shard-routed', undefined, details)
+      attempt(call, partition, 0, outcome => {
+        if (outcome !== 'success') metrics.shardFailures++
+        record(call, 'shard-finished', outcome, details)
+        finish(outcome)
+      })
+    }
+
     function fanOut() {
       const join = service.dependencies.find(edge => services.get(edge.target)?.node.kind === 'Join')
       const branches = service.dependencies.filter(edge => edge !== join)
@@ -309,7 +325,7 @@ export function runSimulation(draft: Scenario) {
 
     const outage = activeOutage(call.node.id)
     if (outage) record(call, 'outage-hit')
-    const failed = outage || failureSample(workload.seed, call.attemptId) < call.node.baseFailureRate
+    const failed = outage || seededSample(workload.seed, call.attemptId) < call.node.baseFailureRate
     const storage = call.node.kind === 'Object Storage'
     const writing = (call.node.storageOperation ?? objectStorageDefaults.storageOperation) === 'write'
     const throughput = writing ? call.node.writeKiBPerSecond ?? objectStorageDefaults.writeKiBPerSecond
@@ -340,10 +356,11 @@ export function runSimulation(draft: Scenario) {
       }
       if (!failed && call.node.kind === 'Regional Router') return route(0)
       if (!failed && call.node.kind === 'Replica Pool') return dispatchPool()
+      if (!failed && call.node.kind === 'Sharded Store') return dispatchShard()
       if (!failed && call.node.kind === 'Parallel Fan-out') return fanOut()
       if (!failed && call.node.kind === 'Event Stream') return finish(appendStream(call, service.dependencies))
       if (!failed && call.node.kind === 'Cache') {
-        const hit = failureSample(workload.seed, JSON.stringify(['cache', call.node.id, call.requestId])) <
+        const hit = seededSample(workload.seed, JSON.stringify(['cache', call.node.id, call.requestId])) <
           (call.node.cacheHitRate ?? 0)
         record(call, hit ? 'cache-hit' : 'cache-miss')
         if (hit) {
@@ -428,7 +445,7 @@ export function runSimulation(draft: Scenario) {
   }
   latencies.sort((a, b) => a - b)
   const percentile = (fraction: number) => latencies[Math.ceil(fraction * latencies.length) - 1] ?? null
-  return freezeTree({ engineVersion: '1.9', scenario, faultTimeline, trace,
+  return freezeTree({ engineVersion: '1.10', scenario, faultTimeline, trace,
     metrics: { ...metrics, p50Ms: percentile(0.5), p95Ms: percentile(0.95), p99Ms: percentile(0.99) } })
 }
 

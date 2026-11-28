@@ -73,6 +73,7 @@ export default function RunExplanation({ series }: { series: RunSeries }) {
             {claim.events.map(event => <li key={event.ref}>{event.ref} · {event.timeMs} ms · {event.kind} · {event.nodeId}
               {(event.routeTargetId || event.streamConsumerId) && ` → ${event.routeTargetId ?? event.streamConsumerId}`}
               {event.replicaVersion !== undefined && ` · replica v${event.replicaVersion} / primary v${event.primaryVersion}`}
+              {event.shardKey !== undefined && ` · key ${event.shardKey}`}
               {event.streamOffset !== undefined && ` · offset ${event.streamOffset}`}{event.outcome ? ` · ${event.outcome}` : ""}</li>)}
           </ul>
         </li>)}</ul>

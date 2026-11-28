@@ -23,6 +23,7 @@ export function generateArchitecture(description: string, correction?: string) {
     'Set storageOperation only on Object Storage nodes. Use write for storing uploads and read for retrieving data.',
     'Connect Read Replica to exactly one primary Database using a replica-to-primary edge. This edge describes replication and does not forward reads. Connect the primary separately on a write path. Include the linking edge in workflows that contain the replica.',
     'Connect Replica Pool directly to one or more Service instances. The pool dispatches each call to one online instance with available capacity.',
+    'Connect Sharded Store directly to at least two Database partitions. Preserve partition edge order and include every partition in any workflow containing the store.',
     'Use one root Gateway. Connect every node, avoid cycles, allow at most 20 nodes and 8 downstream calls per node.',
     'Use unique lowercase slug IDs starting with a letter. Edges reference those IDs.',
     'Limit title, node names and workflow names to 80 characters, IDs to 60, assumptions to 800 characters, and workflows to 8. Every workflow must have at least one edge. For upload/thumbnail processing, a runnable path is Gateway -> upload Service -> Message Queue -> Worker.',

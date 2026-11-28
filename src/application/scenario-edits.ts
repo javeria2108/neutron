@@ -34,6 +34,7 @@ export const serviceSettings = z.object({
   readKiBPerSecond: integer(...simulationLimits.storageKiBPerSecond).optional(),
   writeKiBPerSecond: integer(...simulationLimits.storageKiBPerSecond).optional(),
   replicationLagMs: integer(...simulationLimits.replicationLagMs).optional(),
+  shardKeyCount: integer(...simulationLimits.shardKeyCount).optional(),
 });
 export const edgeSettings = z.object({
   timeoutMs: integer(...simulationLimits.timeoutMs),
@@ -84,6 +85,9 @@ export function updateService(
   service: ServiceNode,
 ): Scenario {
   const settings = serviceSettings.parse(service);
+  if (service.kind !== "Sharded Store" && settings.shardKeyCount !== undefined) {
+    throw new Error("Only Sharded Store components have a simulated key count.");
+  }
   if (service.kind !== "Read Replica" && settings.replicationLagMs !== undefined) {
     throw new Error("Only Read Replica components have replication lag.");
   }

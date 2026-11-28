@@ -53,6 +53,12 @@ export default function RunComparison({ series }: { series: RunSeries }) {
       { label: 'Pool saturated', value: r => r.metrics.poolSaturated, unit: '' },
     )
   }
+  if (runs.some(run => run?.scenario.nodes.some(node => node.kind === 'Sharded Store'))) {
+    displayedRows.push(
+      { label: 'Shard requests', value: r => r.metrics.shardRequests, unit: '' },
+      { label: 'Shard failures', value: r => r.metrics.shardFailures, unit: '' },
+    )
+  }
   const name = (id: string) => reference?.nodes.find(node => node.id === id)?.name ?? id
   return <details className="comparison" open={!!reference}><summary>Run comparison</summary>
     {reference && <p>Matched workload: seed {reference.workload.seed}, {reference.workload.arrivalRatePerSecond} req/s

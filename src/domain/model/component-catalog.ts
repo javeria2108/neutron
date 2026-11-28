@@ -23,7 +23,7 @@ export const componentCatalog = [
   entry('CDN', 'planned', 'Serves edge-cache hits and forwards misses to the origin.', ['edge cache', 'content delivery network']),
   entry('Object Storage', 'request-response', 'Models read or write transfer time using object size and per-operation throughput.', ['S3', 'blob storage']),
   entry('Read Replica', 'request-response', 'Serves reads from a delayed copy of a linked primary Database.', ['database replica']),
-  entry('Sharded Store', 'planned', 'Routes operations to partitions by key and models partition-specific failures.', ['partitioned database']),
+  entry('Sharded Store', 'request-response', 'Hashes simulated keys to connected Database partitions with independent availability.', ['partitioned database']),
   entry('Parallel Fan-out', 'request-response', 'Starts independent downstream calls together. An optional directly connected Join sets the success quorum.', ['scatter']),
   entry('Join', 'request-response', 'Continues after all branches succeed or a configured quorum succeeds. Connect directly from a Parallel Fan-out.', ['gather', 'fan-in']),
   entry('Scheduler', 'planned', 'Triggers independent work according to a virtual-time schedule.', ['cron', 'scheduled job']),

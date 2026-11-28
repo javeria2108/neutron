@@ -256,6 +256,40 @@ test('a replica pool shifts traffic and reports when all instances are offline',
   }
 })
 
+test('a Sharded Store isolates failures to the offline partition', async ({ page }) => {
+  await stubCloud(page, () => ({
+    title: 'Sharded database', assumptions: 'Each key belongs to one partition.',
+    nodes: [
+      { id: 'gateway', name: 'Gateway', kind: 'Gateway' },
+      { id: 'store', name: 'Store', kind: 'Sharded Store' },
+      { id: 'a', name: 'Partition A', kind: 'Database' },
+      { id: 'b', name: 'Partition B', kind: 'Database' },
+    ],
+    edges: [
+      { source: 'gateway', target: 'store' },
+      { source: 'store', target: 'a' },
+      { source: 'store', target: 'b' },
+    ],
+  }))
+  await page.goto('/')
+  const prompt = page.getByLabel('Architecture prompt')
+  await prompt.fill('Design a sharded database')
+  await page.getByRole('button', { name: 'Generate ↗' }).click()
+  await page.getByRole('button', { name: 'Replace canvas' }).click()
+  await page.locator('.react-flow__node[data-id="store"]').click()
+  await page.getByLabel('Simulated distinct keys').fill('16')
+  await page.getByRole('button', { name: 'Save settings' }).click()
+  await prompt.fill('Take Partition A down for 60 seconds')
+  await page.getByRole('button', { name: 'Preview experiment' }).click()
+  await page.getByRole('button', { name: 'Run experiment' }).click()
+  const failures = page.getByRole('row', { name: 'Shard failures' }).getByRole('cell')
+  await expect(failures.nth(0)).toHaveText('0')
+  const failed = Number(await failures.nth(1).innerText())
+  expect(failed).toBeGreaterThan(0)
+  expect(failed).toBeLessThan(600)
+  await expect(page.locator('#baseline-results').getByRole('cell', { name: 'shard-routed' })).toBeVisible()
+})
+
 test('cloud explanations display verified citations and reject unknown evidence', async ({ page }) => {
   let invalid = false
   await stubCloud(page, () => ({ claims: [{

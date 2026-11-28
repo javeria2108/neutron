@@ -44,6 +44,10 @@ export function validateTopology(scenario: Scenario) {
   for (const node of nodes) {
     if (!node.name.trim() || !serviceKinds.includes(node.kind)) throw new SimulationError('Invalid component name or type.')
     integer(node.processingLatencyMs, ...simulationLimits.processingLatencyMs, node.name + ' latency')
+    if (node.shardKeyCount !== undefined) {
+      if (node.kind !== 'Sharded Store') throw new SimulationError('Simulated key count belongs on a Sharded Store.')
+      integer(node.shardKeyCount, ...simulationLimits.shardKeyCount, node.name + ' simulated key count')
+    }
     if (node.replicationLagMs !== undefined) {
       if (node.kind !== 'Read Replica') throw new SimulationError('Replication lag belongs on a Read Replica.')
       integer(node.replicationLagMs, ...simulationLimits.replicationLagMs, node.name + ' replication lag')
@@ -98,6 +102,12 @@ export function validateTopology(scenario: Scenario) {
   if (unrouted) throw new SimulationError('Connect ' + unrouted.name + ' to at least one routing target.')
   const byId = new Map(nodes.map(node => [node.id, node]))
   for (const node of nodes) {
+    if (node.kind === 'Sharded Store') {
+      const partitions = edges.filter(edge => edge.source === node.id)
+      if (partitions.length < 2 || partitions.some(edge => byId.get(edge.target)?.kind !== 'Database')) {
+        throw new SimulationError(node.name + ' must connect directly to at least two Database partitions.')
+      }
+    }
     if (node.kind === 'Replica Pool') {
       const instances = edges.filter(edge => edge.source === node.id)
       if (!instances.length || instances.some(edge => byId.get(edge.target)?.kind !== 'Service')) {

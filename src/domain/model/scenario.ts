@@ -16,6 +16,7 @@ export interface ServiceNode {
   readKiBPerSecond?: number
   writeKiBPerSecond?: number
   replicationLagMs?: number
+  shardKeyCount?: number
 }
 
 export const objectStorageDefaults = {
@@ -23,6 +24,7 @@ export const objectStorageDefaults = {
 } as const
 
 export const defaultReplicationLagMs = 100
+export const defaultShardKeyCount = 1024
 
 export interface Dependency {
   id: string
@@ -85,4 +87,5 @@ export const simulationLimits = {
   objectSizeKiB: [1, 1048576],
   storageKiBPerSecond: [1, 1048576],
   replicationLagMs: [0, 60000],
+  shardKeyCount: [1, 10000],
 } as const

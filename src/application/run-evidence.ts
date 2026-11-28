@@ -13,6 +13,7 @@ const eventKinds = new Set([
   "object-read", "object-write",
   "primary-write", "replica-applied", "replica-fresh-read", "replica-stale-read",
   "pool-unavailable", "pool-saturated",
+  "shard-routed", "shard-finished",
 ]);
 
 async function evidenceFor(label: string, run: RunResult) {
@@ -30,7 +31,7 @@ async function evidenceFor(label: string, run: RunResult) {
     const workerFinished = event.kind === "service-finished" && workers.has(event.nodeId);
     if (!workerFinished && !eventKinds.has(event.kind)) continue;
     const terminal = workerFinished || event.kind === "job-finished" || event.kind === "root-finished" ||
-      event.kind === "fan-out-complete" || event.kind === "object-read" || event.kind === "object-write";
+      event.kind === "fan-out-complete" || event.kind === "object-read" || event.kind === "object-write" || event.kind === "shard-finished";
     const kind = event.kind === "stream-offset-advanced"
       ? JSON.stringify([event.kind, event.nodeId, event.streamConsumerId])
       : terminal ? `${event.kind}:${event.outcome}` : event.kind;

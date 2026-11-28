@@ -112,3 +112,7 @@ Engine 1.8 treats completed calls to a linked primary Database as writes. A prim
 ## ADR-024: Replica Pool admission and routing
 
 Engine 1.9 uses explicit Service nodes as instances, each with its own concurrency, queue, and outage schedule. The pool excludes offline and full instances, then minimizes queue length plus the fraction of active slots. Connection-order round robin breaks ties. The chosen edge's deadline and retries apply to that instance. Pool rejection metrics distinguish an outage of every instance from insufficient online capacity.
+
+## ADR-025: Deterministic shard ownership
+
+Engine 1.10 cycles through a configurable synthetic key space and hashes each key with the workload seed and store ID. The hash selects one Database dependency in connection order. Partition outages leave ownership fixed, so retries use the same edge and other partitions keep serving their keys. Changing the partition count or connection order can remap keys. The model does not store per-key data.

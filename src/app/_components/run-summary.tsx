@@ -22,6 +22,7 @@ export default function RunSummary({ run, label, requestId, chooseRequest }: { r
       ...(scenario.nodes.some(node => node.kind === 'Object Storage') ? { 'Object reads': metrics.objectReads, 'Object writes': metrics.objectWrites } : {}),
       ...(scenario.nodes.some(node => node.kind === 'Read Replica') ? { 'Primary writes': metrics.primaryWrites, 'Replica reads': metrics.replicaReads, 'Stale replica reads': metrics.staleReplicaReads } : {}),
       ...(scenario.nodes.some(node => node.kind === 'Replica Pool') ? { 'Pool unavailable': metrics.poolUnavailable, 'Pool saturated': metrics.poolSaturated } : {}),
+      ...(scenario.nodes.some(node => node.kind === 'Sharded Store') ? { 'Shard requests': metrics.shardRequests, 'Shard failures': metrics.shardFailures } : {}),
       'Queue drops': metrics.queueDrops,
       'Success rate': metrics.attempted ? (100 * metrics.success / metrics.attempted).toFixed(1) + '%' : 'n/a',
     }).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
@@ -39,6 +40,7 @@ export default function RunSummary({ run, label, requestId, chooseRequest }: { r
           <td>{labels.get(event.nodeId)}{event.routeTargetId && ` → ${labels.get(event.routeTargetId)}`}
             {event.streamConsumerId && ` → ${labels.get(event.streamConsumerId)}`}
             {event.replicaVersion !== undefined && ` · replica v${event.replicaVersion} / primary v${event.primaryVersion}`}
+            {event.shardKey !== undefined && ` · key ${event.shardKey}`}
             {event.streamOffset !== undefined && ` · offset ${event.streamOffset}`}</td><td>{event.attemptId}</td><td>{event.outcome ?? '—'}</td></tr>)}</tbody>
       </table></div>
       {events.length > 100 && <nav aria-label="Trace pages">
