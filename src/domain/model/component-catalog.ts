@@ -18,7 +18,7 @@ export const componentCatalog = [
   entry('Event Stream', 'background', 'Retains an ordered partition with independent offsets for each connected Worker.', ['Kafka', 'Kinesis']),
   entry('Dead Letter Queue', 'planned', 'Retains messages after the delivery attempt limit is exhausted.', ['DLQ']),
   entry('Load Balancer', 'request-response', 'Sends each call to one downstream target in round-robin order.', ['ALB', 'reverse proxy']),
-  entry('Replica Pool', 'planned', 'Supplies independently available instances with per-instance capacity.', ['service replicas']),
+  entry('Replica Pool', 'request-response', 'Selects an available Service instance using its own concurrency and queue capacity.', ['service replicas']),
   entry('Rate Limiter', 'planned', 'Admits or rejects requests against a configured budget and time window.', ['token bucket']),
   entry('CDN', 'planned', 'Serves edge-cache hits and forwards misses to the origin.', ['edge cache', 'content delivery network']),
   entry('Object Storage', 'request-response', 'Models read or write transfer time using object size and per-operation throughput.', ['S3', 'blob storage']),

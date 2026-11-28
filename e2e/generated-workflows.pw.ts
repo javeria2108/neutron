@@ -226,6 +226,36 @@ test('a Read Replica exposes stale reads and availability during a replica outag
   await expect(stale.nth(1)).toHaveText('500')
 })
 
+test('a replica pool shifts traffic and reports when all instances are offline', async ({ page }) => {
+  await stubCloud(page, () => ({
+    title: 'Replicated service', assumptions: 'Two independently available instances.',
+    nodes: [
+      { id: 'gateway', name: 'Gateway', kind: 'Gateway' },
+      { id: 'pool', name: 'API pool', kind: 'Replica Pool' },
+      { id: 'alpha', name: 'Alpha', kind: 'Service' },
+      { id: 'beta', name: 'Beta', kind: 'Service' },
+    ],
+    edges: [
+      { source: 'gateway', target: 'pool' },
+      { source: 'pool', target: 'alpha' },
+      { source: 'pool', target: 'beta' },
+    ],
+  }))
+  await page.goto('/')
+  const prompt = page.getByLabel('Architecture prompt')
+  await prompt.fill('Design a replica pool')
+  await page.getByRole('button', { name: 'Generate ↗' }).click()
+  await page.getByRole('button', { name: 'Replace canvas' }).click()
+  await page.locator('.react-flow__node[data-id="pool"]').click()
+  await expect(page.getByText('Least-loaded online Service instance')).toBeVisible()
+  for (const [name, unavailable] of [['Alpha', '0'], ['Beta', '100']]) {
+    await prompt.fill(`Take ${name} down for 10 seconds`)
+    await page.getByRole('button', { name: 'Preview experiment' }).click()
+    await page.getByRole('button', { name: 'Run experiment' }).click()
+    await expect(page.getByRole('row', { name: 'Pool unavailable' }).getByRole('cell').nth(1)).toHaveText(unavailable)
+  }
+})
+
 test('cloud explanations display verified citations and reject unknown evidence', async ({ page }) => {
   let invalid = false
   await stubCloud(page, () => ({ claims: [{

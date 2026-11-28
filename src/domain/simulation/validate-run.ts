@@ -98,6 +98,12 @@ export function validateTopology(scenario: Scenario) {
   if (unrouted) throw new SimulationError('Connect ' + unrouted.name + ' to at least one routing target.')
   const byId = new Map(nodes.map(node => [node.id, node]))
   for (const node of nodes) {
+    if (node.kind === 'Replica Pool') {
+      const instances = edges.filter(edge => edge.source === node.id)
+      if (!instances.length || instances.some(edge => byId.get(edge.target)?.kind !== 'Service')) {
+        throw new SimulationError(node.name + ' must connect directly to one or more Service instances.')
+      }
+    }
     if (node.kind === 'Read Replica') {
       const links = edges.filter(edge => edge.source === node.id)
       if (links.length !== 1 || byId.get(links[0].target)?.kind !== 'Database') {

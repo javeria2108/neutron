@@ -11,6 +11,7 @@ type Kind = BreakerTransition | 'outage-hit' | 'fast-fail' | 'arrival' | 'servic
   | 'stream-appended' | 'stream-offset-advanced'
   | 'object-read' | 'object-write'
   | 'primary-write' | 'replica-applied' | 'replica-fresh-read' | 'replica-stale-read'
+  | 'pool-unavailable' | 'pool-saturated'
 interface TraceEvent {
   callerId?: string
   routeTargetId?: string
@@ -77,7 +78,7 @@ export function runSimulation(draft: Scenario) {
   const faultTimeline: { timeMs: number; targetId: string; kind: 'outage-start' | 'outage-end' }[] = []
   const trace: TraceEvent[] = []
   const latencies: number[] = []
-  const metrics = { attempted: 0, success: 0, failed: 0, timeout: 0, rejected: 0, retries: 0, queueDrops: 0, fastFailures: 0, circuitOpens: 0, jobsCompleted: 0, jobsFailed: 0, peakBacklog: 0, cacheHits: 0, cacheMisses: 0, routeFailovers: 0, peakStreamLag: 0, objectReads: 0, objectWrites: 0, primaryWrites: 0, replicaReads: 0, staleReplicaReads: 0 }
+  const metrics = { attempted: 0, success: 0, failed: 0, timeout: 0, rejected: 0, retries: 0, queueDrops: 0, fastFailures: 0, circuitOpens: 0, jobsCompleted: 0, jobsFailed: 0, peakBacklog: 0, cacheHits: 0, cacheMisses: 0, routeFailovers: 0, peakStreamLag: 0, objectReads: 0, objectWrites: 0, primaryWrites: 0, replicaReads: 0, staleReplicaReads: 0, poolUnavailable: 0, poolSaturated: 0 }
   let backlog = 0
   const brokers = new Map<string, { pending: number; nextConsumer: number }>()
   const streams = new Map<string, Stream>()
@@ -250,9 +251,36 @@ export function runSimulation(draft: Scenario) {
       if (previous) metrics.routeFailovers++
       record(call, previous ? 'route-failover' : 'route-selected', previous, { routeTargetId: dependency.target })
       attempt(call, dependency, 0, outcome => {
-        if (outcome === 'success' || call.node.kind === 'Load Balancer') finish(outcome)
+        if (outcome === 'success' || call.node.kind !== 'Regional Router') finish(outcome)
         else route(index + 1, outcome)
       })
+    }
+
+    function dispatchPool() {
+      const count = service.dependencies.length
+      let selected = -1
+      let lowestLoad = Infinity
+      let online = false
+      for (let offset = 0; offset < count; offset++) {
+        const index = (service.nextRoute + offset) % count
+        const target = services.get(service.dependencies[index].target)!
+        if (activeOutage(target.node.id)) continue
+        online = true
+        if (target.active >= target.node.maxConcurrent && target.waiting.length >= target.node.queueCapacity) continue
+        const load = target.waiting.length + target.active / target.node.maxConcurrent
+        if (load < lowestLoad) {
+          lowestLoad = load
+          selected = index
+        }
+      }
+      if (selected >= 0) {
+        service.nextRoute = (selected + 1) % count
+        return route(selected)
+      }
+      if (online) metrics.poolSaturated++
+      else metrics.poolUnavailable++
+      record(call, online ? 'pool-saturated' : 'pool-unavailable', 'rejected')
+      finish('rejected')
     }
 
     function fanOut() {
@@ -311,6 +339,7 @@ export function runSimulation(draft: Scenario) {
         return route(index)
       }
       if (!failed && call.node.kind === 'Regional Router') return route(0)
+      if (!failed && call.node.kind === 'Replica Pool') return dispatchPool()
       if (!failed && call.node.kind === 'Parallel Fan-out') return fanOut()
       if (!failed && call.node.kind === 'Event Stream') return finish(appendStream(call, service.dependencies))
       if (!failed && call.node.kind === 'Cache') {
@@ -399,7 +428,7 @@ export function runSimulation(draft: Scenario) {
   }
   latencies.sort((a, b) => a - b)
   const percentile = (fraction: number) => latencies[Math.ceil(fraction * latencies.length) - 1] ?? null
-  return freezeTree({ engineVersion: '1.8', scenario, faultTimeline, trace,
+  return freezeTree({ engineVersion: '1.9', scenario, faultTimeline, trace,
     metrics: { ...metrics, p50Ms: percentile(0.5), p95Ms: percentile(0.95), p99Ms: percentile(0.99) } })
 }
 

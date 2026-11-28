@@ -47,6 +47,12 @@ export default function RunComparison({ series }: { series: RunSeries }) {
       { label: 'Stale replica reads', value: r => r.metrics.staleReplicaReads, unit: '' },
     )
   }
+  if (runs.some(run => run?.scenario.nodes.some(node => node.kind === 'Replica Pool'))) {
+    displayedRows.push(
+      { label: 'Pool unavailable', value: r => r.metrics.poolUnavailable, unit: '' },
+      { label: 'Pool saturated', value: r => r.metrics.poolSaturated, unit: '' },
+    )
+  }
   const name = (id: string) => reference?.nodes.find(node => node.id === id)?.name ?? id
   return <details className="comparison" open={!!reference}><summary>Run comparison</summary>
     {reference && <p>Matched workload: seed {reference.workload.seed}, {reference.workload.arrivalRatePerSecond} req/s

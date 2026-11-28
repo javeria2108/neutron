@@ -108,3 +108,7 @@ Engine 1.7 models one configured read or write operation per Object Storage node
 ## ADR-023: Asynchronous read replicas
 
 Engine 1.8 treats completed calls to a linked primary Database as writes. A primary supplies committed versions to each replica after its configured delay. Application pauses while the replica is offline, and queued commits can apply after recovery even if the primary is unavailable. Reads compare the local version to the primary's committed version at the time the read completes. The replica-to-primary edge describes replication and does not make a synchronous call.
+
+## ADR-024: Replica Pool admission and routing
+
+Engine 1.9 uses explicit Service nodes as instances, each with its own concurrency, queue, and outage schedule. The pool excludes offline and full instances, then minimizes queue length plus the fraction of active slots. Connection-order round robin breaks ties. The chosen edge's deadline and retries apply to that instance. Pool rejection metrics distinguish an outage of every instance from insufficient online capacity.

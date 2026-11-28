@@ -21,6 +21,7 @@ export default function RunSummary({ run, label, requestId, chooseRequest }: { r
       ...(scenario.nodes.some(node => node.kind === 'Event Stream') ? { 'Peak stream consumer lag': metrics.peakStreamLag } : {}),
       ...(scenario.nodes.some(node => node.kind === 'Object Storage') ? { 'Object reads': metrics.objectReads, 'Object writes': metrics.objectWrites } : {}),
       ...(scenario.nodes.some(node => node.kind === 'Read Replica') ? { 'Primary writes': metrics.primaryWrites, 'Replica reads': metrics.replicaReads, 'Stale replica reads': metrics.staleReplicaReads } : {}),
+      ...(scenario.nodes.some(node => node.kind === 'Replica Pool') ? { 'Pool unavailable': metrics.poolUnavailable, 'Pool saturated': metrics.poolSaturated } : {}),
       'Queue drops': metrics.queueDrops,
       'Success rate': metrics.attempted ? (100 * metrics.success / metrics.attempted).toFixed(1) + '%' : 'n/a',
     }).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>

@@ -27,6 +27,8 @@ export function describeStep(run: RunResult, event: RunResult['trace'][number]) 
     case 'replica-applied': return `${service} applied version ${event.replicaVersion}.`
     case 'replica-stale-read':
     case 'replica-fresh-read': return `${service} read version ${event.replicaVersion} while the primary was at version ${event.primaryVersion}.`
+    case 'pool-unavailable': return `${service} rejected the call because all instances were offline.`
+    case 'pool-saturated': return `${service} rejected the call because online instances had no room.`
     case 'arrival': return `${request} arrived at ${service}.`
     case 'attempt': return `${caller} called ${service} for ${request.toLowerCase()}.`
     case 'response': return `${service} replied to ${caller} with outcome: ${event.outcome}.`
