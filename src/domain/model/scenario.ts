@@ -15,11 +15,14 @@ export interface ServiceNode {
   objectSizeKiB?: number
   readKiBPerSecond?: number
   writeKiBPerSecond?: number
+  replicationLagMs?: number
 }
 
 export const objectStorageDefaults = {
   storageOperation: 'read', objectSizeKiB: 64, readKiBPerSecond: 8192, writeKiBPerSecond: 4096,
 } as const
+
+export const defaultReplicationLagMs = 100
 
 export interface Dependency {
   id: string
@@ -81,4 +84,5 @@ export const simulationLimits = {
   retryBackoffMs: [0, 60000],
   objectSizeKiB: [1, 1048576],
   storageKiBPerSecond: [1, 1048576],
+  replicationLagMs: [0, 60000],
 } as const

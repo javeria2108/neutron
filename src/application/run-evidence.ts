@@ -11,6 +11,7 @@ const eventKinds = new Set([
   "fan-out-start", "fan-out-complete",
   "stream-appended", "stream-offset-advanced",
   "object-read", "object-write",
+  "primary-write", "replica-applied", "replica-fresh-read", "replica-stale-read",
 ]);
 
 async function evidenceFor(label: string, run: RunResult) {

@@ -30,6 +30,7 @@ export function renderGraph(
             : "";
       return {
         ...node,
+        zIndex: 1,
         className: node.className + state,
         selected: node.id === selected,
       };

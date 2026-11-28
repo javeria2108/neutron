@@ -1,6 +1,6 @@
 import type { FormEvent } from "react";
 import { z } from "zod";
-import { objectStorageDefaults, type Scenario, type ServiceKind } from "@/domain/model/scenario";
+import { defaultReplicationLagMs, objectStorageDefaults, type Scenario, type ServiceKind } from "@/domain/model/scenario";
 import { serviceSettings, edgeSettings, breakerSettings, updateService, updateDependency } from "@/application/scenario-edits";
 import InfrastructureSymbol from "./infrastructure-symbol";
 import { serviceClass } from "./service-node";
@@ -114,6 +114,10 @@ export function SettingsInspector({ scenario, selected, message, report, onApply
             {service.kind === "Cache" && field("Cache hit probability (0 to 1)", "cacheHitRate", service.cacheHitRate ?? 0, "any")}
             {service.kind === "Parallel Fan-out" && <p>Connect at least two branch targets and an optional Join directly to this node.</p>}
             {service.kind === "Join" && field("Required branch successes (0 for all)", "joinRequiredSuccesses", service.joinRequiredSuccesses ?? 0)}
+            {service.kind === "Read Replica" && <>
+              <p>Connect to one primary Database. Replica reads are served locally.</p>
+              {field("Replication lag (ms)", "replicationLagMs", service.replicationLagMs ?? defaultReplicationLagMs)}
+            </>}
             {service.kind === "Object Storage" && <>
               <label>Storage operation <select name="storageOperation" defaultValue={service.storageOperation ?? objectStorageDefaults.storageOperation}>
                 <option value="read">Read</option>

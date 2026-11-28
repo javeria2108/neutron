@@ -1,4 +1,4 @@
-import { objectStorageDefaults, type Dependency, type Scenario, type ServiceNode } from '../model/scenario'
+import { defaultReplicationLagMs, objectStorageDefaults, type Dependency, type Scenario, type ServiceNode } from '../model/scenario'
 import { CircuitBreaker, type BreakerTransition } from './circuit-breaker'
 import { EventQueue } from './event-queue'
 import { SimulationError, validateRun } from './validate-run'
@@ -10,11 +10,14 @@ type Kind = BreakerTransition | 'outage-hit' | 'fast-fail' | 'arrival' | 'servic
   | 'fan-out-start' | 'fan-out-complete'
   | 'stream-appended' | 'stream-offset-advanced'
   | 'object-read' | 'object-write'
+  | 'primary-write' | 'replica-applied' | 'replica-fresh-read' | 'replica-stale-read'
 interface TraceEvent {
   callerId?: string
   routeTargetId?: string
   streamOffset?: number
   streamConsumerId?: string
+  primaryVersion?: number
+  replicaVersion?: number
   id: number
   timeMs: number
   requestId: number
@@ -61,14 +64,20 @@ export function runSimulation(draft: Scenario) {
   const { workload } = scenario
   const queue = new EventQueue<() => void>()
   const services = new Map(scenario.nodes.map(node => [node.id, {
-    node, active: 0, waiting: [] as Call[], nextRoute: 0, dependencies: scenario.edges.filter(edge => edge.source === node.id),
+    node, active: 0, waiting: [] as Call[], nextRoute: 0, version: 0, dependencies: scenario.edges.filter(edge => edge.source === node.id),
   }]))
+  const replicas = new Map<string, string[]>()
+  for (const [id, service] of services) {
+    if (service.node.kind !== 'Read Replica') continue
+    const primary = service.dependencies[0].target
+    replicas.set(primary, [...(replicas.get(primary) ?? []), id])
+  }
   const breakers = new Map(scenario.edges.flatMap(edge => edge.circuitBreaker
     ? [[edge.id, new CircuitBreaker(edge.circuitBreaker)] as const] : []))
   const faultTimeline: { timeMs: number; targetId: string; kind: 'outage-start' | 'outage-end' }[] = []
   const trace: TraceEvent[] = []
   const latencies: number[] = []
-  const metrics = { attempted: 0, success: 0, failed: 0, timeout: 0, rejected: 0, retries: 0, queueDrops: 0, fastFailures: 0, circuitOpens: 0, jobsCompleted: 0, jobsFailed: 0, peakBacklog: 0, cacheHits: 0, cacheMisses: 0, routeFailovers: 0, peakStreamLag: 0, objectReads: 0, objectWrites: 0 }
+  const metrics = { attempted: 0, success: 0, failed: 0, timeout: 0, rejected: 0, retries: 0, queueDrops: 0, fastFailures: 0, circuitOpens: 0, jobsCompleted: 0, jobsFailed: 0, peakBacklog: 0, cacheHits: 0, cacheMisses: 0, routeFailovers: 0, peakStreamLag: 0, objectReads: 0, objectWrites: 0, primaryWrites: 0, replicaReads: 0, staleReplicaReads: 0 }
   let backlog = 0
   const brokers = new Map<string, { pending: number; nextConsumer: number }>()
   const streams = new Map<string, Stream>()
@@ -80,15 +89,35 @@ export function runSimulation(draft: Scenario) {
     queue.enqueue(now + delay, priority, action)
   }
 
-  function record(call: Call, kind: Kind, outcome?: Outcome, details?: Pick<TraceEvent, 'routeTargetId' | 'streamOffset' | 'streamConsumerId'>) {
+  function record(call: Call, kind: Kind, outcome?: Outcome, details?: Pick<TraceEvent, 'routeTargetId' | 'streamOffset' | 'streamConsumerId' | 'primaryVersion' | 'replicaVersion'>) {
     if (trace.length >= 200000) throw new SimulationError('Trace limit reached. Reduce the workload.')
     trace.push({ id: trace.length + 1, timeMs: now, requestId: call.requestId,
       callerId: call.callerId, attemptId: call.attemptId, nodeId: call.node.id, kind, outcome,
       ...details })
   }
 
-  function consumerOutage(targetId: string) {
+  function activeOutage(targetId: string) {
     return scenario.faults.find(fault => fault.targetId === targetId && fault.startMs <= now && now < fault.endMs)
+  }
+
+  function replicateWrite(call: Call, primaryVersion: number, targets: string[]) {
+    metrics.primaryWrites++
+    record(call, 'primary-write', 'success', { primaryVersion })
+    for (const id of targets) {
+      const replica = services.get(id)!
+      const apply = () => {
+        const unavailable = activeOutage(id)
+        if (unavailable) {
+          schedule(unavailable.endMs - now, -1, apply)
+          return
+        }
+        if (replica.version >= primaryVersion) return
+        replica.version = primaryVersion
+        record({ ...call, node: replica.node, callerId: call.node.id }, 'replica-applied', 'success',
+          { primaryVersion: services.get(call.node.id)!.version, replicaVersion: replica.version })
+      }
+      schedule(replica.node.replicationLagMs ?? defaultReplicationLagMs, -1, apply)
+    }
   }
 
   function finishDelivery(call: Call, outcome: Outcome) {
@@ -125,7 +154,7 @@ export function runSimulation(draft: Scenario) {
     consumer.active = true
     const { edge, offset } = consumer
     const dispatch = () => {
-      const unavailable = consumerOutage(edge.target)
+      const unavailable = activeOutage(edge.target)
       if (unavailable) {
         schedule(unavailable.endMs - now, 2, dispatch)
         return
@@ -174,7 +203,7 @@ export function runSimulation(draft: Scenario) {
       metrics.peakBacklog = Math.max(metrics.peakBacklog, backlog)
       record(call, 'job-accepted')
       function dispatch() {
-        const unavailable = consumerOutage(edge.target)
+        const unavailable = activeOutage(edge.target)
         if (unavailable) {
           schedule(unavailable.endMs - now, 2, dispatch)
           return
@@ -207,6 +236,8 @@ export function runSimulation(draft: Scenario) {
 
     function finish(outcome: Outcome) {
       service.active--
+      const targets = replicas.get(call.node.id)
+      if (outcome === 'success' && targets) replicateWrite(call, ++service.version, targets)
       record(call, 'service-finished', outcome)
       const waiting = service.waiting.shift()
       if (waiting) start(waiting)
@@ -248,7 +279,7 @@ export function runSimulation(draft: Scenario) {
       })
     }
 
-    const outage = scenario.faults.some(fault => fault.targetId === call.node.id && fault.startMs <= now && now < fault.endMs)
+    const outage = activeOutage(call.node.id)
     if (outage) record(call, 'outage-hit')
     const failed = outage || failureSample(workload.seed, call.attemptId) < call.node.baseFailureRate
     const storage = call.node.kind === 'Object Storage'
@@ -259,6 +290,17 @@ export function runSimulation(draft: Scenario) {
       ? Math.ceil(1000 * (call.node.objectSizeKiB ?? objectStorageDefaults.objectSizeKiB) / throughput) : 0
     schedule(call.node.processingLatencyMs + transferMs, 0, () => {
       record(call, 'service-complete', failed ? 'failed' : 'success')
+      if (call.node.kind === 'Read Replica') {
+        if (!failed) {
+          const primaryVersion = services.get(service.dependencies[0].target)!.version
+          const stale = service.version < primaryVersion
+          metrics.replicaReads++
+          if (stale) metrics.staleReplicaReads++
+          record(call, stale ? 'replica-stale-read' : 'replica-fresh-read', 'success',
+            { primaryVersion, replicaVersion: service.version })
+        }
+        return finish(failed ? 'failed' : 'success')
+      }
       if (storage) {
         record(call, writing ? 'object-write' : 'object-read', failed ? 'failed' : 'success')
         if (!failed) metrics[writing ? 'objectWrites' : 'objectReads']++
@@ -357,7 +399,7 @@ export function runSimulation(draft: Scenario) {
   }
   latencies.sort((a, b) => a - b)
   const percentile = (fraction: number) => latencies[Math.ceil(fraction * latencies.length) - 1] ?? null
-  return freezeTree({ engineVersion: '1.7', scenario, faultTimeline, trace,
+  return freezeTree({ engineVersion: '1.8', scenario, faultTimeline, trace,
     metrics: { ...metrics, p50Ms: percentile(0.5), p95Ms: percentile(0.95), p99Ms: percentile(0.99) } })
 }
 

@@ -23,6 +23,10 @@ export function describeStep(run: RunResult, event: RunResult['trace'][number]) 
     case 'stream-offset-advanced': return `${name(event.streamConsumerId)} finished offset ${event.streamOffset} with outcome ${event.outcome}.`
     case 'object-read': return `${service} finished an object read with outcome ${event.outcome}.`
     case 'object-write': return `${service} finished an object write with outcome ${event.outcome}.`
+    case 'primary-write': return `${service} committed version ${event.primaryVersion}.`
+    case 'replica-applied': return `${service} applied version ${event.replicaVersion}.`
+    case 'replica-stale-read':
+    case 'replica-fresh-read': return `${service} read version ${event.replicaVersion} while the primary was at version ${event.primaryVersion}.`
     case 'arrival': return `${request} arrived at ${service}.`
     case 'attempt': return `${caller} called ${service} for ${request.toLowerCase()}.`
     case 'response': return `${service} replied to ${caller} with outcome: ${event.outcome}.`

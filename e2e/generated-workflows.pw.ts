@@ -195,6 +195,37 @@ test('a storage operation can be configured and compared under outage', async ({
   await expect(writes.nth(1)).toHaveText('500')
 })
 
+test('a Read Replica exposes stale reads and availability during a replica outage', async ({ page }) => {
+  await stubCloud(page, () => ({
+    title: 'Replicated database', assumptions: 'The primary writes before the replica reads.',
+    nodes: [
+      { id: 'gateway', name: 'Gateway', kind: 'Gateway' },
+      { id: 'primary', name: 'Primary', kind: 'Database' },
+      { id: 'replica', name: 'Replica', kind: 'Read Replica' },
+    ],
+    edges: [
+      { source: 'gateway', target: 'primary' },
+      { source: 'gateway', target: 'replica' },
+      { source: 'replica', target: 'primary' },
+    ],
+  }))
+  await page.goto('/')
+  const prompt = page.getByLabel('Architecture prompt')
+  await prompt.fill('Design a writable primary and a read replica')
+  await page.getByRole('button', { name: 'Generate ↗' }).click()
+  await page.getByRole('button', { name: 'Replace canvas' }).click()
+  await page.locator('.react-flow__node[data-id="replica"]').click()
+  await expect(page.getByLabel('Replication lag (ms)')).toHaveValue('100')
+  await prompt.fill('Take Replica down for 10 seconds')
+  await page.getByRole('button', { name: 'Preview experiment' }).click()
+  await page.getByRole('button', { name: 'Run experiment' }).click()
+  const writes = page.getByRole('row', { name: 'Primary writes' }).getByRole('cell')
+  const stale = page.getByRole('row', { name: 'Stale replica reads' }).getByRole('cell')
+  await expect(writes.nth(1)).toHaveText('600')
+  await expect(stale.nth(0)).toHaveText('600')
+  await expect(stale.nth(1)).toHaveText('500')
+})
+
 test('cloud explanations display verified citations and reject unknown evidence', async ({ page }) => {
   let invalid = false
   await stubCloud(page, () => ({ claims: [{

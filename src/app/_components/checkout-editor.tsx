@@ -432,6 +432,7 @@ function Workbench() {
               edges={graph.edges}
               defaultEdgeOptions={{ type: "smoothstep" }}
               onNodesChange={onNodesChange}
+              elevateEdgesOnSelect={false}
               onConnectStart={() => setConnectionWarning("")}
               onConnect={connect}
               deleteKeyCode={null}

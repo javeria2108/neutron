@@ -44,6 +44,10 @@ export function validateTopology(scenario: Scenario) {
   for (const node of nodes) {
     if (!node.name.trim() || !serviceKinds.includes(node.kind)) throw new SimulationError('Invalid component name or type.')
     integer(node.processingLatencyMs, ...simulationLimits.processingLatencyMs, node.name + ' latency')
+    if (node.replicationLagMs !== undefined) {
+      if (node.kind !== 'Read Replica') throw new SimulationError('Replication lag belongs on a Read Replica.')
+      integer(node.replicationLagMs, ...simulationLimits.replicationLagMs, node.name + ' replication lag')
+    }
     if (node.storageOperation !== undefined && (node.kind !== 'Object Storage' ||
         (node.storageOperation !== 'read' && node.storageOperation !== 'write'))) {
       throw new SimulationError('Storage operation must be read or write on an Object Storage node.')
@@ -94,6 +98,12 @@ export function validateTopology(scenario: Scenario) {
   if (unrouted) throw new SimulationError('Connect ' + unrouted.name + ' to at least one routing target.')
   const byId = new Map(nodes.map(node => [node.id, node]))
   for (const node of nodes) {
+    if (node.kind === 'Read Replica') {
+      const links = edges.filter(edge => edge.source === node.id)
+      if (links.length !== 1 || byId.get(links[0].target)?.kind !== 'Database') {
+        throw new SimulationError(node.name + ' must connect directly to exactly one primary Database.')
+      }
+    }
     if (node.kind === 'Join') {
       const incoming = edges.filter(edge => edge.target === node.id)
       if (incoming.length !== 1 || byId.get(incoming[0].source)?.kind !== 'Parallel Fan-out') {

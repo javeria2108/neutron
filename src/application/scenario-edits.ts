@@ -33,6 +33,7 @@ export const serviceSettings = z.object({
   objectSizeKiB: integer(...simulationLimits.objectSizeKiB).optional(),
   readKiBPerSecond: integer(...simulationLimits.storageKiBPerSecond).optional(),
   writeKiBPerSecond: integer(...simulationLimits.storageKiBPerSecond).optional(),
+  replicationLagMs: integer(...simulationLimits.replicationLagMs).optional(),
 });
 export const edgeSettings = z.object({
   timeoutMs: integer(...simulationLimits.timeoutMs),
@@ -83,6 +84,9 @@ export function updateService(
   service: ServiceNode,
 ): Scenario {
   const settings = serviceSettings.parse(service);
+  if (service.kind !== "Read Replica" && settings.replicationLagMs !== undefined) {
+    throw new Error("Only Read Replica components have replication lag.");
+  }
   if (service.kind !== "Cache" && settings.cacheHitRate !== undefined) {
     throw new Error("Only Cache components have a hit probability.");
   }
