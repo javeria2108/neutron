@@ -33,6 +33,11 @@ export function describeStep(run: RunResult, event: RunResult['trace'][number]) 
     case 'shard-finished': return `${name(event.routeTargetId)} finished key ${event.shardKey} with outcome ${event.outcome}.`
     case 'cdn-hit': return `${service} served the request at the edge.`
     case 'cdn-miss': return `${service} missed at the edge and sent the request to the origin.`
+    case 'rate-limited': return `${service} rejected the call because its window budget was exhausted.`
+    case 'dead-letter-retained': return `${service} retained the failed delivery.`
+    case 'dead-letter-dropped': return `${service} could not retain the failed delivery.`
+    case 'schedule-trigger': return `${service} triggered scheduled work.`
+    case 'schedule-finished': return `${service} finished scheduled work with outcome ${event.outcome}.`
     case 'arrival': return `${request} arrived at ${service}.`
     case 'attempt': return `${caller} called ${service} for ${request.toLowerCase()}.`
     case 'response': return `${service} replied to ${caller} with outcome: ${event.outcome}.`

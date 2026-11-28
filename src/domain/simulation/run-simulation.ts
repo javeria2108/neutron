@@ -1,4 +1,4 @@
-import { defaultCdnHitRate, defaultReplicationLagMs, defaultShardKeyCount, objectStorageDefaults, supportsCacheLookup, type Dependency, type Scenario, type ServiceNode } from '../model/scenario'
+import { defaultCdnHitRate, defaultReplicationLagMs, defaultShardKeyCount, isBroker, objectStorageDefaults, scheduledDefaults, supportsCacheLookup, type Dependency, type Scenario, type ServiceNode } from '../model/scenario'
 import { CircuitBreaker, type BreakerTransition } from './circuit-breaker'
 import { EventQueue } from './event-queue'
 import { SimulationError, validateRun } from './validate-run'
@@ -14,6 +14,7 @@ type Kind = BreakerTransition | 'outage-hit' | 'fast-fail' | 'arrival' | 'servic
   | 'pool-unavailable' | 'pool-saturated'
   | 'shard-routed' | 'shard-finished'
   | 'cdn-hit' | 'cdn-miss'
+  | 'rate-limited' | 'dead-letter-retained' | 'dead-letter-dropped' | 'schedule-trigger' | 'schedule-finished'
 interface TraceEvent {
   callerId?: string
   routeTargetId?: string
@@ -67,8 +68,10 @@ export function runSimulation(draft: Scenario) {
   const scenario = structuredClone(draft)
   const { workload } = scenario
   const queue = new EventQueue<() => void>()
+  const schedulers = new Set(scenario.nodes.filter(node => node.kind === 'Scheduler').map(node => node.id))
   const services = new Map(scenario.nodes.map(node => [node.id, {
-    node, active: 0, waiting: [] as Call[], nextRoute: 0, version: 0, dependencies: scenario.edges.filter(edge => edge.source === node.id),
+    node, active: 0, waiting: [] as Call[], nextRoute: 0, version: 0,
+    dependencies: scenario.edges.filter(edge => edge.source === node.id && !schedulers.has(edge.target)),
   }]))
   const replicas = new Map<string, string[]>()
   for (const [id, service] of services) {
@@ -84,6 +87,9 @@ export function runSimulation(draft: Scenario) {
   const metrics = { attempted: 0, success: 0, failed: 0, timeout: 0, rejected: 0, retries: 0, queueDrops: 0, fastFailures: 0, circuitOpens: 0, jobsCompleted: 0, jobsFailed: 0, peakBacklog: 0, cacheHits: 0, cacheMisses: 0, routeFailovers: 0, peakStreamLag: 0, objectReads: 0, objectWrites: 0, primaryWrites: 0, replicaReads: 0, staleReplicaReads: 0, poolUnavailable: 0, poolSaturated: 0, shardRequests: 0, shardFailures: 0, cdnHits: 0, cdnMisses: 0 }
   let backlog = 0
   const brokers = new Map<string, { pending: number; nextConsumer: number }>()
+  const deadLetters = new Map<string, number>()
+  const budgets = new Map<string, { window: number; used: number }>()
+  const special = { rateLimited: 0, deadLettersRetained: 0, deadLettersDropped: 0, scheduledCompleted: 0, scheduledFailed: 0 }
   const streams = new Map<string, Stream>()
   let now = 0
   let scheduled = 0
@@ -126,7 +132,20 @@ export function runSimulation(draft: Scenario) {
 
   function finishDelivery(call: Call, outcome: Outcome) {
     if (outcome === 'success') metrics.jobsCompleted++
-    else metrics.jobsFailed++
+    else {
+      metrics.jobsFailed++
+      const link = services.get(call.node.id)!.dependencies.find(edge => services.get(edge.target)!.node.kind === 'Dead Letter Queue')
+      if (link) {
+        const target = services.get(link.target)!.node
+        const count = deadLetters.get(target.id) ?? 0
+        const retained = !activeOutage(target.id) && count < target.queueCapacity
+        if (retained) {
+          deadLetters.set(target.id, count + 1)
+          special.deadLettersRetained++
+        } else special.deadLettersDropped++
+        record({ ...call, node: target, callerId: call.node.id }, retained ? 'dead-letter-retained' : 'dead-letter-dropped', outcome)
+      }
+    }
     record(call, 'job-finished', outcome)
   }
 
@@ -228,8 +247,10 @@ export function runSimulation(draft: Scenario) {
     let nextEdge = 0
 
     function advance(outcome: Outcome) {
-      const broker = call.node.kind === 'Message Queue' || call.node.kind === 'Pub/Sub Topic'
-      if (broker && outcome === 'success') outcome = publish(call, service.dependencies)
+      const broker = isBroker(call.node.kind)
+      if (broker && outcome === 'success') {
+        outcome = publish(call, service.dependencies.filter(edge => services.get(edge.target)!.node.kind === 'Worker'))
+      }
       const dependency = broker ? undefined : service.dependencies[nextEdge++]
       if (outcome === 'success' && dependency) {
         attempt(call, dependency, 0, advance)
@@ -359,7 +380,21 @@ export function runSimulation(draft: Scenario) {
       if (!failed && call.node.kind === 'Replica Pool') return dispatchPool()
       if (!failed && call.node.kind === 'Sharded Store') return dispatchShard()
       if (!failed && call.node.kind === 'Parallel Fan-out') return fanOut()
-      if (!failed && call.node.kind === 'Event Stream') return finish(appendStream(call, service.dependencies))
+      if (!failed && call.node.kind === 'Event Stream') {
+        return finish(appendStream(call, service.dependencies.filter(edge => services.get(edge.target)!.node.kind === 'Worker')))
+      }
+      if (!failed && call.node.kind === 'Rate Limiter') {
+        const window = Math.floor(now / (call.node.rateWindowMs ?? scheduledDefaults.rateWindowMs))
+        const previous = budgets.get(call.node.id)
+        const budget = previous?.window === window ? previous : { window, used: 0 }
+        budgets.set(call.node.id, budget)
+        if (budget.used >= (call.node.rateLimit ?? scheduledDefaults.rateLimit)) {
+          special.rateLimited++
+          record(call, 'rate-limited', 'rejected')
+          return finish('rejected')
+        }
+        budget.used++
+      }
       if (!failed && supportsCacheLookup(call.node.kind)) {
         const cdn = call.node.kind === 'CDN'
         const hit = seededSample(workload.seed, JSON.stringify(['cache', call.node.id, call.requestId])) <
@@ -441,14 +476,31 @@ export function runSimulation(draft: Scenario) {
     schedule(fault.endMs, -1, () => faultTimeline.push({ timeMs: now, targetId: fault.targetId, kind: 'outage-end' }))
   }
   if (count) schedule(0, 3, () => arrive(0))
+  let scheduledRequestId = count
+  for (const id of schedulers) {
+    const { node } = services.get(id)!
+    const interval = node.scheduleIntervalMs ?? scheduledDefaults.scheduleIntervalMs
+    function trigger() {
+      const requestId = ++scheduledRequestId
+      const call: Call = { node, requestId, attemptId: String(requestId), reply(outcome) {
+        if (outcome === 'success') special.scheduledCompleted++
+        else special.scheduledFailed++
+        record(call, 'schedule-finished', outcome)
+      } }
+      record(call, 'schedule-trigger')
+      admit(call)
+      if (now + interval < workload.durationMs) schedule(interval, 3, trigger)
+    }
+    schedule(0, 3, trigger)
+  }
   for (let event = queue.dequeue(); event; event = queue.dequeue()) {
     now = event.timeMs
     event.payload()
   }
   latencies.sort((a, b) => a - b)
   const percentile = (fraction: number) => latencies[Math.ceil(fraction * latencies.length) - 1] ?? null
-  return freezeTree({ engineVersion: '1.11', scenario, faultTimeline, trace,
-    metrics: { ...metrics, p50Ms: percentile(0.5), p95Ms: percentile(0.95), p99Ms: percentile(0.99) } })
+  return freezeTree({ engineVersion: '1.12', scenario, faultTimeline, trace,
+    metrics: { ...metrics, ...special, p50Ms: percentile(0.5), p95Ms: percentile(0.95), p99Ms: percentile(0.99) } })
 }
 
 export type RunResult = ReturnType<typeof runSimulation>

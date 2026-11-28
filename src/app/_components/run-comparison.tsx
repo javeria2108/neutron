@@ -25,6 +25,17 @@ export default function RunComparison({ series }: { series: RunSeries }) {
   const thirdLabel = outageTarget ? 'Repaired' : 'Mitigated'
   const runs = [series.Baseline, series.Faulted, series[thirdLabel]]
   const displayedRows = [...rows]
+  const hasKind = (kind: RunResult['scenario']['nodes'][number]['kind']) =>
+    runs.some(run => run?.scenario.nodes.some(node => node.kind === kind))
+  if (hasKind('Rate Limiter')) displayedRows.push({ label: 'Rate-limited calls', value: r => r.metrics.rateLimited, unit: '' })
+  if (hasKind('Dead Letter Queue')) displayedRows.push(
+    { label: 'Dead letters retained', value: r => r.metrics.deadLettersRetained, unit: '' },
+    { label: 'Dead letters dropped', value: r => r.metrics.deadLettersDropped, unit: '' },
+  )
+  if (hasKind('Scheduler')) displayedRows.push(
+    { label: 'Scheduled calls completed', value: r => r.metrics.scheduledCompleted, unit: '' },
+    { label: 'Scheduled calls failed', value: r => r.metrics.scheduledFailed, unit: '' },
+  )
   if (runs.some(run => run?.scenario.nodes.some(node => node.kind === 'Cache'))) displayedRows.push(...cacheRows)
   if (runs.some(run => run?.scenario.nodes.some(node => node.kind === 'CDN'))) {
     displayedRows.push(

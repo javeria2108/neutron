@@ -17,6 +17,9 @@ export interface ServiceNode {
   writeKiBPerSecond?: number
   replicationLagMs?: number
   shardKeyCount?: number
+  rateLimit?: number
+  rateWindowMs?: number
+  scheduleIntervalMs?: number
 }
 
 export const objectStorageDefaults = {
@@ -26,6 +29,11 @@ export const objectStorageDefaults = {
 export const defaultReplicationLagMs = 100
 export const defaultShardKeyCount = 1024
 export const defaultCdnHitRate = 0.9
+export const scheduledDefaults = { rateLimit: 5, rateWindowMs: 1000, scheduleIntervalMs: 1000 }
+
+export function isBroker(kind: ServiceKind) {
+  return kind === 'Message Queue' || kind === 'Pub/Sub Topic' || kind === 'Event Stream'
+}
 
 export function supportsCacheLookup(kind: ServiceKind) {
   return kind === 'Cache' || kind === 'CDN'

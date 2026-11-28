@@ -15,6 +15,7 @@ const eventKinds = new Set([
   "pool-unavailable", "pool-saturated",
   "shard-routed", "shard-finished",
   "cdn-hit", "cdn-miss",
+  "rate-limited", "dead-letter-retained", "dead-letter-dropped", "schedule-trigger", "schedule-finished",
 ]);
 
 async function evidenceFor(label: string, run: RunResult) {

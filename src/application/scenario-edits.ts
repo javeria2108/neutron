@@ -35,6 +35,9 @@ export const serviceSettings = z.object({
   writeKiBPerSecond: integer(...simulationLimits.storageKiBPerSecond).optional(),
   replicationLagMs: integer(...simulationLimits.replicationLagMs).optional(),
   shardKeyCount: integer(...simulationLimits.shardKeyCount).optional(),
+  rateLimit: integer(1, 10000).optional(),
+  rateWindowMs: integer(1, 600000).optional(),
+  scheduleIntervalMs: integer(100, 600000).optional(),
 });
 export const edgeSettings = z.object({
   timeoutMs: integer(...simulationLimits.timeoutMs),

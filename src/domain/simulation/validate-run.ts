@@ -1,5 +1,4 @@
-import { componentCatalog } from '../model/component-catalog'
-import { connectionError, serviceKinds, simulationLimits, supportsCacheLookup, type Dependency, type Scenario } from '../model/scenario'
+import { connectionError, isBroker, serviceKinds, simulationLimits, supportsCacheLookup, type Dependency, type Scenario } from '../model/scenario'
 
 export class SimulationError extends Error {}
 
@@ -11,17 +10,17 @@ function integer(value: number, min: number, max: number, label: string) {
 
 export function validateRun(scenario: Scenario) {
   validateTopology(scenario)
-  const planned = scenario.nodes.filter(node => componentCatalog.some(entry => entry.kind === node.kind && entry.model === 'planned'))
-  if (planned.length) throw new SimulationError('Diagram-only components: ' + planned.map(node => node.name).join(', '))
-  for (const node of scenario.nodes.filter(node => node.kind === 'Message Queue' || node.kind === 'Pub/Sub Topic' || node.kind === 'Event Stream')) {
+  for (const node of scenario.nodes.filter(node => isBroker(node.kind))) {
     const consumers = scenario.edges.filter(edge => edge.source === node.id)
-    if (!consumers.length || consumers.some(edge => scenario.nodes.find(item => item.id === edge.target)?.kind !== 'Worker')) {
-      throw new SimulationError('Connect ' + node.name + ' to at least one Worker. All outgoing connections must target workers.')
+      .map(edge => scenario.nodes.find(item => item.id === edge.target)!.kind)
+    if (!consumers.includes('Worker') || consumers.filter(kind => kind === 'Dead Letter Queue').length > 1 ||
+        consumers.some(kind => kind !== 'Worker' && kind !== 'Dead Letter Queue')) {
+      throw new SimulationError('Connect ' + node.name + ' to at least one Worker and optionally one Dead Letter Queue.')
     }
   }
 }
 
-export function validateTopology(scenario: Scenario) {
+export function validateTopology(scenario: Scenario, allowIncomplete = false) {
   const { nodes, edges, workload } = scenario
   integer(nodes.length, 1, 20, 'Component count')
   if (scenario.schemaVersion !== 1) throw new SimulationError('Unsupported scenario version.')
@@ -44,6 +43,15 @@ export function validateTopology(scenario: Scenario) {
   for (const node of nodes) {
     if (!node.name.trim() || !serviceKinds.includes(node.kind)) throw new SimulationError('Invalid component name or type.')
     integer(node.processingLatencyMs, ...simulationLimits.processingLatencyMs, node.name + ' latency')
+    for (const [value, kind, min, max, label] of [
+      [node.rateLimit, 'Rate Limiter', 1, 10000, 'request budget'],
+      [node.rateWindowMs, 'Rate Limiter', 1, 600000, 'rate window'],
+      [node.scheduleIntervalMs, 'Scheduler', 100, 600000, 'schedule interval'],
+    ] as const) {
+      if (value === undefined) continue
+      if (node.kind !== kind) throw new SimulationError(label + ' belongs on a ' + kind + '.')
+      integer(value, min, max, node.name + ' ' + label)
+    }
     if (node.shardKeyCount !== undefined) {
       if (node.kind !== 'Sharded Store') throw new SimulationError('Simulated key count belongs on a Sharded Store.')
       integer(node.shardKeyCount, ...simulationLimits.shardKeyCount, node.name + ' simulated key count')
@@ -95,6 +103,11 @@ export function validateTopology(scenario: Scenario) {
     }
     validated.push(edge)
   }
+  integer(workload.durationMs, 1, 600000, 'Workload duration')
+  integer(workload.arrivalRatePerSecond, 0, 1000, 'Arrival rate')
+  integer(workload.seed, 0, 0xffffffff, 'Seed')
+  integer(Math.ceil(workload.durationMs * workload.arrivalRatePerSecond / 1000), 0, 10000, 'Request count')
+  if (allowIncomplete) return
   const disconnected = nodes.find(node => node.id !== workload.rootId && !edges.some(edge => edge.target === node.id))
   if (disconnected) throw new SimulationError(`Connect ${disconnected.name} to the gateway path before running.`)
   const unrouted = nodes.find(node => (node.kind === 'Load Balancer' || node.kind === 'Regional Router') &&
@@ -102,6 +115,16 @@ export function validateTopology(scenario: Scenario) {
   if (unrouted) throw new SimulationError('Connect ' + unrouted.name + ' to at least one routing target.')
   const byId = new Map(nodes.map(node => [node.id, node]))
   for (const node of nodes) {
+    if (node.kind === 'Scheduler') {
+      const links = edges.filter(edge => edge.target === node.id)
+      if (links.length !== 1 || links[0].source !== workload.rootId || !edges.some(edge => edge.source === node.id)) {
+        throw new SimulationError(node.name + ' needs a gateway link and at least one scheduled target.')
+      }
+    }
+    if (node.kind === 'Dead Letter Queue' && edges.some(edge =>
+      edge.source === node.id || (edge.target === node.id && !isBroker(byId.get(edge.source)!.kind)))) {
+      throw new SimulationError('Dead Letter Queue nodes are terminal and only accept broker links.')
+    }
     if (node.kind === 'CDN' && edges.filter(edge => edge.source === node.id).length !== 1) {
       throw new SimulationError(node.name + ' must connect directly to exactly one origin.')
     }
@@ -141,8 +164,4 @@ export function validateTopology(scenario: Scenario) {
       }
     }
   }
-  integer(workload.durationMs, 1, 600000, 'Workload duration')
-  integer(workload.arrivalRatePerSecond, 0, 1000, 'Arrival rate')
-  integer(workload.seed, 0, 0xffffffff, 'Seed')
-  integer(Math.ceil(workload.durationMs * workload.arrivalRatePerSecond / 1000), 0, 10000, 'Request count')
 }

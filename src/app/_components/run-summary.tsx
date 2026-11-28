@@ -18,6 +18,9 @@ export default function RunSummary({ run, label, requestId, chooseRequest }: { r
       ...(metrics.jobsCompleted || metrics.jobsFailed ? { 'Jobs completed': metrics.jobsCompleted, 'Jobs failed': metrics.jobsFailed, 'Peak pending deliveries': metrics.peakBacklog } : {}),
       ...(scenario.nodes.some(node => node.kind === 'Cache') ? { 'Cache hits': metrics.cacheHits, 'Cache misses': metrics.cacheMisses } : {}),
       ...(scenario.nodes.some(node => node.kind === 'CDN') ? { 'CDN hits': metrics.cdnHits, 'CDN misses': metrics.cdnMisses } : {}),
+      ...(scenario.nodes.some(node => node.kind === 'Rate Limiter') ? { 'Rate-limited calls': metrics.rateLimited } : {}),
+      ...(scenario.nodes.some(node => node.kind === 'Dead Letter Queue') ? { 'Dead letters retained': metrics.deadLettersRetained, 'Dead letters dropped': metrics.deadLettersDropped } : {}),
+      ...(scenario.nodes.some(node => node.kind === 'Scheduler') ? { 'Scheduled calls completed': metrics.scheduledCompleted, 'Scheduled calls failed': metrics.scheduledFailed } : {}),
       ...(scenario.nodes.some(node => node.kind === 'Regional Router') ? { 'Route failovers': metrics.routeFailovers } : {}),
       ...(scenario.nodes.some(node => node.kind === 'Event Stream') ? { 'Peak stream consumer lag': metrics.peakStreamLag } : {}),
       ...(scenario.nodes.some(node => node.kind === 'Object Storage') ? { 'Object reads': metrics.objectReads, 'Object writes': metrics.objectWrites } : {}),
@@ -27,6 +30,10 @@ export default function RunSummary({ run, label, requestId, chooseRequest }: { r
       'Queue drops': metrics.queueDrops,
       'Success rate': metrics.attempted ? (100 * metrics.success / metrics.attempted).toFixed(1) + '%' : 'n/a',
     }).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    {metrics.scheduledCompleted + metrics.scheduledFailed > 0 && <details><summary>Scheduled work trace</summary>
+      <ol>{run.trace.filter(event => event.kind === 'schedule-finished').slice(0, 30).map(event =>
+        <li key={event.id}>{event.timeMs} ms · {labels.get(event.nodeId)} · {event.outcome}</li>)}</ol>
+    </details>}
     <p>Successful request latency ({metrics.success} samples): {[
       ['p50', metrics.p50Ms], ['p95', metrics.p95Ms], ['p99', metrics.p99Ms],
     ].map(([label, value]) => label + ' ' + (value === null ? 'n/a' : value + ' ms')).join(' / ')}</p>

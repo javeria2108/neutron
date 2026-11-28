@@ -1,6 +1,6 @@
 import type { FormEvent } from "react";
 import { z } from "zod";
-import { defaultCdnHitRate, defaultReplicationLagMs, defaultShardKeyCount, objectStorageDefaults, type Scenario, type ServiceKind } from "@/domain/model/scenario";
+import { defaultCdnHitRate, defaultReplicationLagMs, defaultShardKeyCount, objectStorageDefaults, scheduledDefaults, type Scenario, type ServiceKind } from "@/domain/model/scenario";
 import { serviceSettings, edgeSettings, breakerSettings, updateService, updateDependency } from "@/application/scenario-edits";
 import InfrastructureSymbol from "./infrastructure-symbol";
 import { serviceClass } from "./service-node";
@@ -124,8 +124,6 @@ export function SettingsInspector({ scenario, selected, message, report, onApply
               {field("Window (ms)", "rateWindowMs", service.rateWindowMs ?? scheduledDefaults.rateWindowMs)}
             </>}
             {service.kind === "Scheduler" && field("Trigger interval (ms)", "scheduleIntervalMs", service.scheduleIntervalMs ?? scheduledDefaults.scheduleIntervalMs)}
-            {service.kind === "Parallel Fan-out" && <p>Connect at least two branch targets and an optional Join directly to this node.</p>}
-            {service.kind === "Sharded Store" && field("Simulated distinct keys", "shardKeyCount", service.shardKeyCount ?? defaultShardKeyCount)}
             {service.kind === "Parallel Fan-out" && <p>Connect at least two branch targets and an optional Join directly to this node.</p>}
             {service.kind === "Join" && field("Required branch successes (0 for all)", "joinRequiredSuccesses", service.joinRequiredSuccesses ?? 0)}
             {service.kind === "Read Replica" && <>

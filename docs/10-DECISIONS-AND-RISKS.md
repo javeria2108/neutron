@@ -120,3 +120,7 @@ Engine 1.10 cycles through a configurable synthetic key space and hashes each ke
 ## ADR-026: CDN edge hits and origin misses
 
 Engine 1.11 reuses seeded Cache sampling for CDN nodes. A CDN has one origin and defaults to a 90% hit probability. Hits return after local processing; misses follow the origin edge's timeout, retries, and breaker. An outage of the CDN itself prevents lookups. CDN counters are separate from Cache counters. The model has no geographic routing, object contents, or expiry.
+
+## ADR-027: Fixed-window admission and scheduled jobs
+
+Engine 1.12 measures each limiter's budget at local processing completion against windows anchored to virtual time zero. A Scheduler triggers from virtual time zero until the workload horizon and has separate completion counters. Its incoming gateway link is diagram metadata. Brokers send terminal delivery failures to an optional bounded Dead Letter Queue without synchronously calling it. Dead letters remain retained for the run and drop when the destination is full or offline.

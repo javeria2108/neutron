@@ -15,7 +15,7 @@ const schema = Schema.object({ properties: {
 
 export function generateArchitecture(description: string, correction?: string) {
   const prompt = [
-    'Design a detailed proposed architecture. For a real product label it as a proposed design and explain the modeled workflow. Include meaningful subsystems for the requested use case. Support synchronous calls and background publishing. A Message Queue distributes accepted jobs across workers; a Pub/Sub Topic delivers to every connected worker. Connect brokers only to Worker nodes. Include diagram-only catalog kinds where appropriate and identify their simulation limits in assumptions.',
+    'Design a detailed proposed architecture. For a real product label it as a proposed design and explain the modeled workflow. Include meaningful subsystems for the requested use case. Support synchronous calls and background publishing. A Message Queue distributes accepted jobs across workers; a Pub/Sub Topic delivers to every connected worker. Brokers can also connect to one terminal Dead Letter Queue for exhausted deliveries.',
     'Return named user workflows such as Open feed or Upload media, each a connected subset of the overview edges starting at its Gateway. Include only calls used by that workflow, including its asynchronous deliveries.',
     'Connect Load Balancer and Regional Router nodes to at least one target. Order Regional Router edges primary first, followed by fallback targets. Include fallback routes in workflows that model regional failover.',
     'Connect Parallel Fan-out directly to at least two branch nodes and optionally one Join. Branch nodes must not connect to the Join. Connect the Join to any downstream continuation. Set joinRequiredSuccesses only on Join and only when a quorum is requested. Otherwise all branches must succeed. Include the branches and Join connections in workflows that use them.',
@@ -25,6 +25,7 @@ export function generateArchitecture(description: string, correction?: string) {
     'Connect Replica Pool directly to one or more Service instances. The pool dispatches each call to one online instance with available capacity.',
     'Connect Sharded Store directly to at least two Database partitions. Preserve partition edge order and include every partition in any workflow containing the store.',
     'Connect each CDN directly to exactly one origin, and include that connection in any workflow containing the CDN.',
+    'Connect a Scheduler to at least one target and link it from the gateway for the diagram. It triggers independently of gateway requests. A Rate Limiter applies a fixed-window budget before calling its dependencies.',
     'Use one root Gateway. Connect every node, avoid cycles, allow at most 20 nodes and 8 downstream calls per node.',
     'Use unique lowercase slug IDs starting with a letter. Edges reference those IDs.',
     'Limit title, node names and workflow names to 80 characters, IDs to 60, assumptions to 800 characters, and workflows to 8. Every workflow must have at least one edge. For upload/thumbnail processing, a runnable path is Gateway -> upload Service -> Message Queue -> Worker.',
