@@ -29,6 +29,10 @@ export const serviceSettings = z.object({
   baseFailureRate: z.coerce.number().min(0).max(1),
   cacheHitRate: z.coerce.number().min(0).max(1).optional(),
   joinRequiredSuccesses: integer(0, 8).optional(),
+  storageOperation: z.enum(["read", "write"]).optional(),
+  objectSizeKiB: integer(...simulationLimits.objectSizeKiB).optional(),
+  readKiBPerSecond: integer(...simulationLimits.storageKiBPerSecond).optional(),
+  writeKiBPerSecond: integer(...simulationLimits.storageKiBPerSecond).optional(),
 });
 export const edgeSettings = z.object({
   timeoutMs: integer(...simulationLimits.timeoutMs),
@@ -84,6 +88,11 @@ export function updateService(
   }
   if (service.kind !== "Join" && settings.joinRequiredSuccesses !== undefined) {
     throw new Error("Only Join components have a success quorum.");
+  }
+  if (service.kind !== "Object Storage" &&
+    [settings.storageOperation, settings.objectSizeKiB, settings.readKiBPerSecond, settings.writeKiBPerSecond]
+      .some(value => value !== undefined)) {
+    throw new Error("Only Object Storage components have transfer settings.");
   }
   return {
     ...scenario,

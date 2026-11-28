@@ -33,6 +33,12 @@ export default function RunComparison({ series }: { series: RunSeries }) {
     displayedRows.push({ label: 'Peak stream consumer lag', value: r => r.metrics.peakStreamLag, unit: '' })
   }
   const reference = series.Faulted?.scenario
+  if (runs.some(run => run?.scenario.nodes.some(node => node.kind === 'Object Storage'))) {
+    displayedRows.push(
+      { label: 'Object reads', value: r => r.metrics.objectReads, unit: '' },
+      { label: 'Object writes', value: r => r.metrics.objectWrites, unit: '' },
+    )
+  }
   const repaired = series.Mitigated?.scenario
   const name = (id: string) => reference?.nodes.find(node => node.id === id)?.name ?? id
   return <details className="comparison" open={!!reference}><summary>Run comparison</summary>

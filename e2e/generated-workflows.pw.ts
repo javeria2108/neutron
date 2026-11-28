@@ -169,6 +169,32 @@ test('a generated stream exposes consumer lag and offsets during a worker outage
   await expect(trace.getByRole('cell', { name: 'Upload events → Indexer · offset 0' })).toBeVisible()
 })
 
+test('a storage operation can be configured and compared under outage', async ({ page }) => {
+  await stubCloud(page, () => ({
+    title: 'Uploads', assumptions: 'One object per request.',
+    nodes: [
+      { id: 'gateway', name: 'Gateway', kind: 'Gateway' },
+      { id: 'storage', name: 'Uploads', kind: 'Object Storage', storageOperation: 'write' },
+    ],
+    edges: [{ source: 'gateway', target: 'storage' }],
+  }))
+  await page.goto('/')
+  const prompt = page.getByLabel('Architecture prompt')
+  await prompt.fill('Design object uploads')
+  await page.getByRole('button', { name: 'Generate ↗' }).click()
+  await page.getByRole('button', { name: 'Replace canvas' }).click()
+  await page.locator('.react-flow__node[data-id="storage"]').click()
+  await expect(page.getByLabel('Storage operation')).toHaveValue('write')
+  await page.getByLabel('Object size (KiB)').fill('128')
+  await page.getByRole('button', { name: 'Save settings' }).click()
+  await prompt.fill('Take Uploads down for 10 seconds')
+  await page.getByRole('button', { name: 'Preview experiment' }).click()
+  await page.getByRole('button', { name: 'Run experiment' }).click()
+  const writes = page.getByRole('row', { name: /Object writes/ }).getByRole('cell')
+  await expect(writes.nth(0)).toHaveText('600')
+  await expect(writes.nth(1)).toHaveText('500')
+})
+
 test('cloud explanations display verified citations and reject unknown evidence', async ({ page }) => {
   let invalid = false
   await stubCloud(page, () => ({ claims: [{

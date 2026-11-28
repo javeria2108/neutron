@@ -21,7 +21,7 @@ export const componentCatalog = [
   entry('Replica Pool', 'planned', 'Supplies independently available instances with per-instance capacity.', ['service replicas']),
   entry('Rate Limiter', 'planned', 'Admits or rejects requests against a configured budget and time window.', ['token bucket']),
   entry('CDN', 'planned', 'Serves edge-cache hits and forwards misses to the origin.', ['edge cache', 'content delivery network']),
-  entry('Object Storage', 'planned', 'Models object reads and writes with distinct latency and throughput.', ['S3', 'blob storage']),
+  entry('Object Storage', 'request-response', 'Models read or write transfer time using object size and per-operation throughput.', ['S3', 'blob storage']),
   entry('Read Replica', 'planned', 'Serves reads subject to replication lag and availability.', ['database replica']),
   entry('Sharded Store', 'planned', 'Routes operations to partitions by key and models partition-specific failures.', ['partitioned database']),
   entry('Parallel Fan-out', 'request-response', 'Starts independent downstream calls together. An optional directly connected Join sets the success quorum.', ['scatter']),

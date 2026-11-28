@@ -1,4 +1,4 @@
-import type { Dependency, Scenario, ServiceNode } from '../model/scenario'
+import { objectStorageDefaults, type Dependency, type Scenario, type ServiceNode } from '../model/scenario'
 import { CircuitBreaker, type BreakerTransition } from './circuit-breaker'
 import { EventQueue } from './event-queue'
 import { SimulationError, validateRun } from './validate-run'
@@ -9,6 +9,7 @@ type Kind = BreakerTransition | 'outage-hit' | 'fast-fail' | 'arrival' | 'servic
   | 'cache-hit' | 'cache-miss' | 'route-selected' | 'route-failover'
   | 'fan-out-start' | 'fan-out-complete'
   | 'stream-appended' | 'stream-offset-advanced'
+  | 'object-read' | 'object-write'
 interface TraceEvent {
   callerId?: string
   routeTargetId?: string
@@ -67,7 +68,7 @@ export function runSimulation(draft: Scenario) {
   const faultTimeline: { timeMs: number; targetId: string; kind: 'outage-start' | 'outage-end' }[] = []
   const trace: TraceEvent[] = []
   const latencies: number[] = []
-  const metrics = { attempted: 0, success: 0, failed: 0, timeout: 0, rejected: 0, retries: 0, queueDrops: 0, fastFailures: 0, circuitOpens: 0, jobsCompleted: 0, jobsFailed: 0, peakBacklog: 0, cacheHits: 0, cacheMisses: 0, routeFailovers: 0, peakStreamLag: 0 }
+  const metrics = { attempted: 0, success: 0, failed: 0, timeout: 0, rejected: 0, retries: 0, queueDrops: 0, fastFailures: 0, circuitOpens: 0, jobsCompleted: 0, jobsFailed: 0, peakBacklog: 0, cacheHits: 0, cacheMisses: 0, routeFailovers: 0, peakStreamLag: 0, objectReads: 0, objectWrites: 0 }
   let backlog = 0
   const brokers = new Map<string, { pending: number; nextConsumer: number }>()
   const streams = new Map<string, Stream>()
@@ -249,9 +250,19 @@ export function runSimulation(draft: Scenario) {
 
     const outage = scenario.faults.some(fault => fault.targetId === call.node.id && fault.startMs <= now && now < fault.endMs)
     if (outage) record(call, 'outage-hit')
-    schedule(call.node.processingLatencyMs, 0, () => {
-      const failed = outage || failureSample(workload.seed, call.attemptId) < call.node.baseFailureRate
+    const failed = outage || failureSample(workload.seed, call.attemptId) < call.node.baseFailureRate
+    const storage = call.node.kind === 'Object Storage'
+    const writing = (call.node.storageOperation ?? objectStorageDefaults.storageOperation) === 'write'
+    const throughput = writing ? call.node.writeKiBPerSecond ?? objectStorageDefaults.writeKiBPerSecond
+      : call.node.readKiBPerSecond ?? objectStorageDefaults.readKiBPerSecond
+    const transferMs = storage && !failed
+      ? Math.ceil(1000 * (call.node.objectSizeKiB ?? objectStorageDefaults.objectSizeKiB) / throughput) : 0
+    schedule(call.node.processingLatencyMs + transferMs, 0, () => {
       record(call, 'service-complete', failed ? 'failed' : 'success')
+      if (storage) {
+        record(call, writing ? 'object-write' : 'object-read', failed ? 'failed' : 'success')
+        if (!failed) metrics[writing ? 'objectWrites' : 'objectReads']++
+      }
       if (!failed && call.node.kind === 'Load Balancer') {
         const index = service.nextRoute
         service.nextRoute = (index + 1) % service.dependencies.length
@@ -346,7 +357,7 @@ export function runSimulation(draft: Scenario) {
   }
   latencies.sort((a, b) => a - b)
   const percentile = (fraction: number) => latencies[Math.ceil(fraction * latencies.length) - 1] ?? null
-  return freezeTree({ engineVersion: '1.6', scenario, faultTimeline, trace,
+  return freezeTree({ engineVersion: '1.7', scenario, faultTimeline, trace,
     metrics: { ...metrics, p50Ms: percentile(0.5), p95Ms: percentile(0.95), p99Ms: percentile(0.99) } })
 }
 

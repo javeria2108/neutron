@@ -100,3 +100,7 @@ Engine 1.5 starts all non-Join edges of a Parallel Fan-out at the same virtual t
 ## ADR-021: Ordered Event Stream consumption
 
 Engine 1.6 models one partition per Event Stream and one cursor per connected Worker. A record remains retained until every consumer has advanced past it. Each consumer processes one record at a time and advances after a terminal delivery outcome, including an exhausted retry policy. Retention is capacity-bound and includes in-flight records. Peak lag counts records from the slowest cursor to the end of the partition. Consumer groups with multiple instances and replay are outside this model.
+
+## ADR-022: Object transfer timing
+
+Engine 1.7 models one configured read or write operation per Object Storage node. Successful local processing includes service latency plus transfer time at the configured per-operation throughput. Failed attempts only use service latency. Each transfer holds a service slot and uses its configured throughput independently. Completed operation counters include late successful transfers, while request outcomes follow caller deadlines. The model has no stored object contents or shared bandwidth pool.

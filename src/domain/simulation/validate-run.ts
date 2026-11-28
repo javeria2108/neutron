@@ -44,6 +44,19 @@ export function validateTopology(scenario: Scenario) {
   for (const node of nodes) {
     if (!node.name.trim() || !serviceKinds.includes(node.kind)) throw new SimulationError('Invalid component name or type.')
     integer(node.processingLatencyMs, ...simulationLimits.processingLatencyMs, node.name + ' latency')
+    if (node.storageOperation !== undefined && (node.kind !== 'Object Storage' ||
+        (node.storageOperation !== 'read' && node.storageOperation !== 'write'))) {
+      throw new SimulationError('Storage operation must be read or write on an Object Storage node.')
+    }
+    for (const [value, limits, label] of [
+      [node.objectSizeKiB, simulationLimits.objectSizeKiB, 'object size'],
+      [node.readKiBPerSecond, simulationLimits.storageKiBPerSecond, 'read throughput'],
+      [node.writeKiBPerSecond, simulationLimits.storageKiBPerSecond, 'write throughput'],
+    ] as const) {
+      if (value === undefined) continue
+      if (node.kind !== 'Object Storage') throw new SimulationError('Transfer settings belong on Object Storage nodes.')
+      integer(value, ...limits, node.name + ' ' + label)
+    }
     integer(node.maxConcurrent, ...simulationLimits.maxConcurrent, node.name + ' concurrency')
     integer(node.queueCapacity, ...simulationLimits.queueCapacity, node.name + ' queue capacity')
     if (!Number.isFinite(node.baseFailureRate) || node.baseFailureRate < 0 || node.baseFailureRate > 1) {

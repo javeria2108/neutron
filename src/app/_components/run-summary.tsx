@@ -19,6 +19,7 @@ export default function RunSummary({ run, label, requestId, chooseRequest }: { r
       ...(scenario.nodes.some(node => node.kind === 'Cache') ? { 'Cache hits': metrics.cacheHits, 'Cache misses': metrics.cacheMisses } : {}),
       ...(scenario.nodes.some(node => node.kind === 'Regional Router') ? { 'Route failovers': metrics.routeFailovers } : {}),
       ...(scenario.nodes.some(node => node.kind === 'Event Stream') ? { 'Peak stream consumer lag': metrics.peakStreamLag } : {}),
+      ...(scenario.nodes.some(node => node.kind === 'Object Storage') ? { 'Object reads': metrics.objectReads, 'Object writes': metrics.objectWrites } : {}),
       'Queue drops': metrics.queueDrops,
       'Success rate': metrics.attempted ? (100 * metrics.success / metrics.attempted).toFixed(1) + '%' : 'n/a',
     }).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>

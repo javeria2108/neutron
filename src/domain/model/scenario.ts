@@ -11,7 +11,15 @@ export interface ServiceNode {
   baseFailureRate: number
   cacheHitRate?: number
   joinRequiredSuccesses?: number
+  storageOperation?: 'read' | 'write'
+  objectSizeKiB?: number
+  readKiBPerSecond?: number
+  writeKiBPerSecond?: number
 }
+
+export const objectStorageDefaults = {
+  storageOperation: 'read', objectSizeKiB: 64, readKiBPerSecond: 8192, writeKiBPerSecond: 4096,
+} as const
 
 export interface Dependency {
   id: string
@@ -71,4 +79,6 @@ export const simulationLimits = {
   timeoutMs: [1, 60000],
   maxRetries: [0, 10],
   retryBackoffMs: [0, 60000],
+  objectSizeKiB: [1, 1048576],
+  storageKiBPerSecond: [1, 1048576],
 } as const
