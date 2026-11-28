@@ -70,7 +70,9 @@ export default function RunExplanation({ series }: { series: RunSeries }) {
           <p>{claim.text}</p>
           <ul>
             {claim.metrics.map(metric => <li key={metric.ref}>{metric.ref} = {metric.value ?? "n/a"}</li>)}
-            {claim.events.map(event => <li key={event.ref}>{event.ref} · {event.timeMs} ms · {event.kind} · {event.nodeId}{event.routeTargetId ? ` → ${event.routeTargetId}` : ""}{event.outcome ? ` · ${event.outcome}` : ""}</li>)}
+            {claim.events.map(event => <li key={event.ref}>{event.ref} · {event.timeMs} ms · {event.kind} · {event.nodeId}
+              {(event.routeTargetId || event.streamConsumerId) && ` → ${event.routeTargetId ?? event.streamConsumerId}`}
+              {event.streamOffset !== undefined && ` · offset ${event.streamOffset}`}{event.outcome ? ` · ${event.outcome}` : ""}</li>)}
           </ul>
         </li>)}</ul>
       </>}

@@ -96,3 +96,7 @@ Engine 1.4 uses downstream edge order as routing order. A Load Balancer dispatch
 ## ADR-020: Parallel branches and explicit Join continuation
 
 Engine 1.5 starts all non-Join edges of a Parallel Fan-out at the same virtual time. An optional direct Join edge runs once after all branches succeed or its configured success quorum is reached. An early quorum leaves outstanding calls running under their original edge policies. If the threshold is missed after all branches finish, the fan-out returns the first unsuccessful outcome it received.
+
+## ADR-021: Ordered Event Stream consumption
+
+Engine 1.6 models one partition per Event Stream and one cursor per connected Worker. A record remains retained until every consumer has advanced past it. Each consumer processes one record at a time and advances after a terminal delivery outcome, including an exhausted retry policy. Retention is capacity-bound and includes in-flight records. Peak lag counts records from the slowest cursor to the end of the partition. Consumer groups with multiple instances and replay are outside this model.

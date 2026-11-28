@@ -101,7 +101,7 @@ export function SettingsInspector({ scenario, selected, message, report, onApply
               service.maxConcurrent,
             )}
             {field(
-              "Queue capacity",
+              service.kind === "Event Stream" ? "Retained record capacity" : "Queue capacity",
               "queueCapacity",
               service.queueCapacity,
             )}

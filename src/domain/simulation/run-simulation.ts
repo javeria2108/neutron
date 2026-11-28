@@ -8,9 +8,12 @@ type Kind = BreakerTransition | 'outage-hit' | 'fast-fail' | 'arrival' | 'servic
   | 'attempt' | 'timeout' | 'response' | 'retry' | 'late-response' | 'root-finished' | 'job-accepted' | 'job-finished'
   | 'cache-hit' | 'cache-miss' | 'route-selected' | 'route-failover'
   | 'fan-out-start' | 'fan-out-complete'
+  | 'stream-appended' | 'stream-offset-advanced'
 interface TraceEvent {
   callerId?: string
   routeTargetId?: string
+  streamOffset?: number
+  streamConsumerId?: string
   id: number
   timeMs: number
   requestId: number
@@ -25,6 +28,13 @@ interface Call {
   requestId: number
   attemptId: string
   reply: (outcome: Outcome) => void
+}
+
+interface Stream {
+  records: Map<number, Call>
+  nextOffset: number
+  retainedFrom: number
+  consumers: { edge: Dependency; offset: number; active: boolean }[]
 }
 
 function failureSample(seed: number, key: string) {
@@ -57,9 +67,10 @@ export function runSimulation(draft: Scenario) {
   const faultTimeline: { timeMs: number; targetId: string; kind: 'outage-start' | 'outage-end' }[] = []
   const trace: TraceEvent[] = []
   const latencies: number[] = []
-  const metrics = { attempted: 0, success: 0, failed: 0, timeout: 0, rejected: 0, retries: 0, queueDrops: 0, fastFailures: 0, circuitOpens: 0, jobsCompleted: 0, jobsFailed: 0, peakBacklog: 0, cacheHits: 0, cacheMisses: 0, routeFailovers: 0 }
+  const metrics = { attempted: 0, success: 0, failed: 0, timeout: 0, rejected: 0, retries: 0, queueDrops: 0, fastFailures: 0, circuitOpens: 0, jobsCompleted: 0, jobsFailed: 0, peakBacklog: 0, cacheHits: 0, cacheMisses: 0, routeFailovers: 0, peakStreamLag: 0 }
   let backlog = 0
   const brokers = new Map<string, { pending: number; nextConsumer: number }>()
+  const streams = new Map<string, Stream>()
   let now = 0
   let scheduled = 0
 
@@ -68,11 +79,68 @@ export function runSimulation(draft: Scenario) {
     queue.enqueue(now + delay, priority, action)
   }
 
-  function record(call: Call, kind: Kind, outcome?: Outcome, routeTargetId?: string) {
+  function record(call: Call, kind: Kind, outcome?: Outcome, details?: Pick<TraceEvent, 'routeTargetId' | 'streamOffset' | 'streamConsumerId'>) {
     if (trace.length >= 200000) throw new SimulationError('Trace limit reached. Reduce the workload.')
     trace.push({ id: trace.length + 1, timeMs: now, requestId: call.requestId,
       callerId: call.callerId, attemptId: call.attemptId, nodeId: call.node.id, kind, outcome,
-      ...(routeTargetId === undefined ? {} : { routeTargetId }) })
+      ...details })
+  }
+
+  function consumerOutage(targetId: string) {
+    return scenario.faults.find(fault => fault.targetId === targetId && fault.startMs <= now && now < fault.endMs)
+  }
+
+  function finishDelivery(call: Call, outcome: Outcome) {
+    if (outcome === 'success') metrics.jobsCompleted++
+    else metrics.jobsFailed++
+    record(call, 'job-finished', outcome)
+  }
+
+  function appendStream(call: Call, edges: Dependency[]): Outcome {
+    let stream = streams.get(call.node.id)
+    if (!stream) {
+      stream = { records: new Map(), nextOffset: 0, retainedFrom: 0,
+        consumers: edges.map(edge => ({ edge, offset: 0, active: false })) }
+      streams.set(call.node.id, stream)
+    }
+    if (stream.records.size >= call.node.queueCapacity) {
+      metrics.queueDrops++
+      record(call, 'queue-drop', 'rejected')
+      return 'rejected'
+    }
+    const offset = stream.nextOffset++
+    stream.records.set(offset, call)
+    backlog += stream.consumers.length
+    metrics.peakBacklog = Math.max(metrics.peakBacklog, backlog)
+    metrics.peakStreamLag = Math.max(metrics.peakStreamLag, stream.nextOffset - stream.retainedFrom)
+    record(call, 'stream-appended', undefined, { streamOffset: offset })
+    for (const consumer of stream.consumers) scheduleStreamConsumer(stream, consumer)
+    return 'success'
+  }
+
+  function scheduleStreamConsumer(stream: Stream, consumer: Stream['consumers'][number]) {
+    const call = stream.records.get(consumer.offset)
+    if (!call || consumer.active) return
+    consumer.active = true
+    const { edge, offset } = consumer
+    const dispatch = () => {
+      const unavailable = consumerOutage(edge.target)
+      if (unavailable) {
+        schedule(unavailable.endMs - now, 2, dispatch)
+        return
+      }
+      backlog--
+      attempt(call, edge, 0, outcome => {
+        finishDelivery(call, outcome)
+        consumer.offset++
+        consumer.active = false
+        record(call, 'stream-offset-advanced', outcome, { streamOffset: offset, streamConsumerId: edge.target })
+        const retainFrom = Math.min(...stream.consumers.map(item => item.offset))
+        while (stream.retainedFrom < retainFrom) stream.records.delete(stream.retainedFrom++)
+        scheduleStreamConsumer(stream, consumer)
+      })
+    }
+    schedule(0, 2, dispatch)
   }
 
   function admit(call: Call) {
@@ -105,19 +173,14 @@ export function runSimulation(draft: Scenario) {
       metrics.peakBacklog = Math.max(metrics.peakBacklog, backlog)
       record(call, 'job-accepted')
       function dispatch() {
-        const unavailable = scenario.faults.find(fault => fault.targetId === edge.target &&
-          fault.startMs <= now && now < fault.endMs)
+        const unavailable = consumerOutage(edge.target)
         if (unavailable) {
           schedule(unavailable.endMs - now, 2, dispatch)
           return
         }
         broker.pending--
         backlog--
-        attempt(call, edge, 0, outcome => {
-          if (outcome === 'success') metrics.jobsCompleted++
-          else metrics.jobsFailed++
-          record(call, 'job-finished', outcome)
-        })
+        attempt(call, edge, 0, outcome => finishDelivery(call, outcome))
       }
       schedule(0, 2, dispatch)
     }
@@ -153,7 +216,7 @@ export function runSimulation(draft: Scenario) {
       const dependency = service.dependencies[index]
       if (!dependency) return finish(previous ?? 'failed')
       if (previous) metrics.routeFailovers++
-      record(call, previous ? 'route-failover' : 'route-selected', previous, dependency.target)
+      record(call, previous ? 'route-failover' : 'route-selected', previous, { routeTargetId: dependency.target })
       attempt(call, dependency, 0, outcome => {
         if (outcome === 'success' || call.node.kind === 'Load Balancer') finish(outcome)
         else route(index + 1, outcome)
@@ -196,6 +259,7 @@ export function runSimulation(draft: Scenario) {
       }
       if (!failed && call.node.kind === 'Regional Router') return route(0)
       if (!failed && call.node.kind === 'Parallel Fan-out') return fanOut()
+      if (!failed && call.node.kind === 'Event Stream') return finish(appendStream(call, service.dependencies))
       if (!failed && call.node.kind === 'Cache') {
         const hit = failureSample(workload.seed, JSON.stringify(['cache', call.node.id, call.requestId])) <
           (call.node.cacheHitRate ?? 0)
@@ -282,7 +346,7 @@ export function runSimulation(draft: Scenario) {
   }
   latencies.sort((a, b) => a - b)
   const percentile = (fraction: number) => latencies[Math.ceil(fraction * latencies.length) - 1] ?? null
-  return freezeTree({ engineVersion: '1.5', scenario, faultTimeline, trace,
+  return freezeTree({ engineVersion: '1.6', scenario, faultTimeline, trace,
     metrics: { ...metrics, p50Ms: percentile(0.5), p95Ms: percentile(0.95), p99Ms: percentile(0.99) } })
 }
 

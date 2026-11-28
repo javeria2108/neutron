@@ -15,7 +15,7 @@ export const componentCatalog = [
   entry('Message Queue', 'background', 'Buffers published jobs until a consumer acknowledges them. Unacknowledged work can be redelivered.', ['SQS', 'job queue']),
   entry('Worker', 'background', 'Consumes queued jobs independently of the original request.', ['background worker', 'consumer']),
   entry('Pub/Sub Topic', 'background', 'Delivers a publication to independent subscriptions.', ['SNS', 'event topic']),
-  entry('Event Stream', 'planned', 'Retains ordered records per partition. Consumer groups track independent offsets.', ['Kafka', 'Kinesis']),
+  entry('Event Stream', 'background', 'Retains an ordered partition with independent offsets for each connected Worker.', ['Kafka', 'Kinesis']),
   entry('Dead Letter Queue', 'planned', 'Retains messages after the delivery attempt limit is exhausted.', ['DLQ']),
   entry('Load Balancer', 'request-response', 'Sends each call to one downstream target in round-robin order.', ['ALB', 'reverse proxy']),
   entry('Replica Pool', 'planned', 'Supplies independently available instances with per-instance capacity.', ['service replicas']),

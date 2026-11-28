@@ -140,6 +140,35 @@ test('a generated Join uses the quorum set in the inspector', async ({ page }) =
   await expect(page.locator('#baseline-results').getByRole('cell', { name: 'fan-out-complete', exact: true })).toBeVisible()
 })
 
+test('a generated stream exposes consumer lag and offsets during a worker outage', async ({ page }) => {
+  await stubCloud(page, () => ({
+    title: 'Upload stream', assumptions: 'One partition tracks two consumers.',
+    nodes: [
+      { id: 'gateway', name: 'Gateway', kind: 'Gateway' },
+      { id: 'stream', name: 'Upload events', kind: 'Event Stream' },
+      { id: 'indexer', name: 'Indexer', kind: 'Worker' },
+      { id: 'audit', name: 'Audit', kind: 'Worker' },
+    ],
+    edges: [
+      { source: 'gateway', target: 'stream' },
+      { source: 'stream', target: 'indexer' },
+      { source: 'stream', target: 'audit' },
+    ],
+  }))
+  await page.goto('/')
+  const prompt = page.getByLabel('Architecture prompt')
+  await prompt.fill('Design an upload stream with two consumers')
+  await page.getByRole('button', { name: 'Generate ↗' }).click()
+  await page.getByRole('button', { name: 'Replace canvas' }).click()
+  await prompt.fill('Take Indexer down for 1 second')
+  await page.getByRole('button', { name: 'Preview experiment' }).click()
+  await page.getByRole('button', { name: 'Run experiment' }).click()
+  await expect(page.getByRole('row', { name: /Peak stream consumer lag/ }).getByRole('cell').nth(1)).toHaveText('10')
+  const trace = page.locator('#baseline-results')
+  await expect(trace.getByRole('cell', { name: 'Upload events → Audit · offset 0' })).toBeVisible()
+  await expect(trace.getByRole('cell', { name: 'Upload events → Indexer · offset 0' })).toBeVisible()
+})
+
 test('cloud explanations display verified citations and reject unknown evidence', async ({ page }) => {
   let invalid = false
   await stubCloud(page, () => ({ claims: [{

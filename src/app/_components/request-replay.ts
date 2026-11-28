@@ -19,6 +19,8 @@ export function describeStep(run: RunResult, event: RunResult['trace'][number]) 
     case 'route-failover': return `${service} tried ${name(event.routeTargetId)} after the previous route returned ${event.outcome}.`
     case 'fan-out-start': return `${service} dispatched its parallel branches.`
     case 'fan-out-complete': return event.outcome === 'success' ? `${service} reached its success threshold.` : `${service} finished without enough successful branches.`
+    case 'stream-appended': return `${service} appended a record at offset ${event.streamOffset}.`
+    case 'stream-offset-advanced': return `${name(event.streamConsumerId)} finished offset ${event.streamOffset} with outcome ${event.outcome}.`
     case 'arrival': return `${request} arrived at ${service}.`
     case 'attempt': return `${caller} called ${service} for ${request.toLowerCase()}.`
     case 'response': return `${service} replied to ${caller} with outcome: ${event.outcome}.`

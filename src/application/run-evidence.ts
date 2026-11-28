@@ -9,6 +9,7 @@ const eventKinds = new Set([
   "job-accepted", "job-finished",
   "cache-hit", "cache-miss", "route-selected", "route-failover",
   "fan-out-start", "fan-out-complete",
+  "stream-appended", "stream-offset-advanced",
 ]);
 
 async function evidenceFor(label: string, run: RunResult) {
@@ -17,6 +18,7 @@ async function evidenceFor(label: string, run: RunResult) {
   const workers = new Set(scenario.nodes.filter(node => node.kind === "Worker").map(node => node.id));
   const lastOutageEnd = scenario.faults.reduce((latest, fault) => Math.max(latest, fault.endMs), 0);
   const byKind = new Map<string, (typeof trace)[number]>();
+  let streamConsumersSampled = 0;
   for (const event of trace) {
     if (lastOutageEnd && event.timeMs >= lastOutageEnd && event.kind === "root-finished" &&
       event.outcome === "success" && !byKind.has("first-success-after-outages")) {
@@ -25,13 +27,17 @@ async function evidenceFor(label: string, run: RunResult) {
     const workerFinished = event.kind === "service-finished" && workers.has(event.nodeId);
     if (!workerFinished && !eventKinds.has(event.kind)) continue;
     const terminal = workerFinished || event.kind === "job-finished" || event.kind === "root-finished" || event.kind === "fan-out-complete";
-    const kind = terminal ? `${event.kind}:${event.outcome}` : event.kind;
-    if (!byKind.has(kind)) byKind.set(kind, event);
+    const kind = event.kind === "stream-offset-advanced"
+      ? JSON.stringify([event.kind, event.nodeId, event.streamConsumerId])
+      : terminal ? `${event.kind}:${event.outcome}` : event.kind;
+    if (byKind.has(kind)) continue;
+    if (event.kind === "stream-offset-advanced" && streamConsumersSampled++ >= 8) continue;
+    byKind.set(kind, event);
   }
   const events = [...new Set(byKind.values())].sort((a, b) => a.id - b.id).map(event => ({
     ...event, ref: `${label}:${event.id}`,
   }));
-  const relevantIds = new Set(events.flatMap(event => [event.nodeId, event.callerId, event.routeTargetId]));
+  const relevantIds = new Set(events.flatMap(event => [event.nodeId, event.callerId, event.routeTargetId, event.streamConsumerId]));
   for (const fault of scenario.faults.slice(0, 8)) relevantIds.add(fault.targetId);
   return {
     label,

@@ -29,6 +29,9 @@ export default function RunComparison({ series }: { series: RunSeries }) {
   if (runs.some(run => run?.scenario.nodes.some(node => node.kind === 'Regional Router'))) {
     displayedRows.push({ label: 'Route failovers', value: r => r.metrics.routeFailovers, unit: '' })
   }
+  if (runs.some(run => run?.scenario.nodes.some(node => node.kind === 'Event Stream'))) {
+    displayedRows.push({ label: 'Peak stream consumer lag', value: r => r.metrics.peakStreamLag, unit: '' })
+  }
   const reference = series.Faulted?.scenario
   const repaired = series.Mitigated?.scenario
   const name = (id: string) => reference?.nodes.find(node => node.id === id)?.name ?? id

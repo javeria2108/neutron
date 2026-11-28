@@ -13,7 +13,7 @@ export function validateRun(scenario: Scenario) {
   validateTopology(scenario)
   const planned = scenario.nodes.filter(node => componentCatalog.some(entry => entry.kind === node.kind && entry.model === 'planned'))
   if (planned.length) throw new SimulationError('Diagram-only components: ' + planned.map(node => node.name).join(', '))
-  for (const node of scenario.nodes.filter(node => node.kind === 'Message Queue' || node.kind === 'Pub/Sub Topic')) {
+  for (const node of scenario.nodes.filter(node => node.kind === 'Message Queue' || node.kind === 'Pub/Sub Topic' || node.kind === 'Event Stream')) {
     const consumers = scenario.edges.filter(edge => edge.source === node.id)
     if (!consumers.length || consumers.some(edge => scenario.nodes.find(item => item.id === edge.target)?.kind !== 'Worker')) {
       throw new SimulationError('Connect ' + node.name + ' to at least one Worker. All outgoing connections must target workers.')

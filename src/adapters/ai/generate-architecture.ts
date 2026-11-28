@@ -18,6 +18,7 @@ export function generateArchitecture(description: string, correction?: string) {
     'Return named user workflows such as Open feed or Upload media, each a connected subset of the overview edges starting at its Gateway. Include only calls used by that workflow, including its asynchronous deliveries.',
     'Connect Load Balancer and Regional Router nodes to at least one target. Order Regional Router edges primary first, followed by fallback targets. Include fallback routes in workflows that model regional failover.',
     'Connect Parallel Fan-out directly to at least two branch nodes and optionally one Join. Branch nodes must not connect to the Join. Connect the Join to any downstream continuation. Set joinRequiredSuccesses only on Join and only when a quorum is requested. Otherwise all branches must succeed. Include the branches and Join connections in workflows that use them.',
+    'An Event Stream models one ordered partition. Connect it to one or more Worker nodes, each with its own offset. Include those workers in workflows that publish records.',
     'Use one root Gateway. Connect every node, avoid cycles, allow at most 20 nodes and 8 downstream calls per node.',
     'Use unique lowercase slug IDs starting with a letter. Edges reference those IDs.',
     'Limit title, node names and workflow names to 80 characters, IDs to 60, assumptions to 800 characters, and workflows to 8. Every workflow must have at least one edge. For upload/thumbnail processing, a runnable path is Gateway -> upload Service -> Message Queue -> Worker.',
