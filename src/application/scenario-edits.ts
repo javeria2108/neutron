@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { simulationLimits, type Dependency, type Scenario, type ServiceNode } from "../domain/model/scenario";
+import { simulationLimits, supportsCacheLookup, type Dependency, type Scenario, type ServiceNode } from "../domain/model/scenario";
 import type { EditTarget } from "../contracts/architecture-edit";
 
 export function readEditResponse(text: string, target: EditTarget) {
@@ -91,8 +91,8 @@ export function updateService(
   if (service.kind !== "Read Replica" && settings.replicationLagMs !== undefined) {
     throw new Error("Only Read Replica components have replication lag.");
   }
-  if (service.kind !== "Cache" && settings.cacheHitRate !== undefined) {
-    throw new Error("Only Cache components have a hit probability.");
+  if (!supportsCacheLookup(service.kind) && settings.cacheHitRate !== undefined) {
+    throw new Error("Only Cache and CDN components have a hit probability.");
   }
   if (service.kind !== "Join" && settings.joinRequiredSuccesses !== undefined) {
     throw new Error("Only Join components have a success quorum.");

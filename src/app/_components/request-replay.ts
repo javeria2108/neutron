@@ -31,6 +31,8 @@ export function describeStep(run: RunResult, event: RunResult['trace'][number]) 
     case 'pool-saturated': return `${service} rejected the call because online instances had no room.`
     case 'shard-routed': return `${service} assigned key ${event.shardKey} to ${name(event.routeTargetId)}.`
     case 'shard-finished': return `${name(event.routeTargetId)} finished key ${event.shardKey} with outcome ${event.outcome}.`
+    case 'cdn-hit': return `${service} served the request at the edge.`
+    case 'cdn-miss': return `${service} missed at the edge and sent the request to the origin.`
     case 'arrival': return `${request} arrived at ${service}.`
     case 'attempt': return `${caller} called ${service} for ${request.toLowerCase()}.`
     case 'response': return `${service} replied to ${caller} with outcome: ${event.outcome}.`

@@ -1,5 +1,5 @@
 import { componentCatalog } from '../model/component-catalog'
-import { connectionError, serviceKinds, simulationLimits, type Dependency, type Scenario } from '../model/scenario'
+import { connectionError, serviceKinds, simulationLimits, supportsCacheLookup, type Dependency, type Scenario } from '../model/scenario'
 
 export class SimulationError extends Error {}
 
@@ -70,9 +70,9 @@ export function validateTopology(scenario: Scenario) {
     if (!Number.isFinite(node.baseFailureRate) || node.baseFailureRate < 0 || node.baseFailureRate > 1) {
       throw new SimulationError(node.name + ' failure probability must be between 0 and 1.')
     }
-    if (node.cacheHitRate !== undefined && (node.kind !== 'Cache' ||
+    if (node.cacheHitRate !== undefined && (!supportsCacheLookup(node.kind) ||
         !Number.isFinite(node.cacheHitRate) || node.cacheHitRate < 0 || node.cacheHitRate > 1)) {
-      throw new SimulationError(node.name + ' hit probability must be between 0 and 1 and belongs on a Cache.')
+      throw new SimulationError(node.name + ' hit probability must be between 0 and 1 and belongs on Cache or CDN nodes.')
     }
     if (node.joinRequiredSuccesses !== undefined) {
       if (node.kind !== 'Join') throw new SimulationError('A success quorum belongs on a Join.')
@@ -102,6 +102,9 @@ export function validateTopology(scenario: Scenario) {
   if (unrouted) throw new SimulationError('Connect ' + unrouted.name + ' to at least one routing target.')
   const byId = new Map(nodes.map(node => [node.id, node]))
   for (const node of nodes) {
+    if (node.kind === 'CDN' && edges.filter(edge => edge.source === node.id).length !== 1) {
+      throw new SimulationError(node.name + ' must connect directly to exactly one origin.')
+    }
     if (node.kind === 'Sharded Store') {
       const partitions = edges.filter(edge => edge.source === node.id)
       if (partitions.length < 2 || partitions.some(edge => byId.get(edge.target)?.kind !== 'Database')) {

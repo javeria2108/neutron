@@ -26,6 +26,12 @@ export default function RunComparison({ series }: { series: RunSeries }) {
   const runs = [series.Baseline, series.Faulted, series[thirdLabel]]
   const displayedRows = [...rows]
   if (runs.some(run => run?.scenario.nodes.some(node => node.kind === 'Cache'))) displayedRows.push(...cacheRows)
+  if (runs.some(run => run?.scenario.nodes.some(node => node.kind === 'CDN'))) {
+    displayedRows.push(
+      { label: 'CDN hits', value: r => r.metrics.cdnHits, unit: '' },
+      { label: 'CDN misses', value: r => r.metrics.cdnMisses, unit: '' },
+    )
+  }
   if (runs.some(run => run?.scenario.nodes.some(node => node.kind === 'Regional Router'))) {
     displayedRows.push({ label: 'Route failovers', value: r => r.metrics.routeFailovers, unit: '' })
   }

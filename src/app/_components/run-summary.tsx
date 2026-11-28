@@ -17,6 +17,7 @@ export default function RunSummary({ run, label, requestId, chooseRequest }: { r
       'Timed out': metrics.timeout, Rejected: metrics.rejected, Retries: metrics.retries,
       ...(metrics.jobsCompleted || metrics.jobsFailed ? { 'Jobs completed': metrics.jobsCompleted, 'Jobs failed': metrics.jobsFailed, 'Peak pending deliveries': metrics.peakBacklog } : {}),
       ...(scenario.nodes.some(node => node.kind === 'Cache') ? { 'Cache hits': metrics.cacheHits, 'Cache misses': metrics.cacheMisses } : {}),
+      ...(scenario.nodes.some(node => node.kind === 'CDN') ? { 'CDN hits': metrics.cdnHits, 'CDN misses': metrics.cdnMisses } : {}),
       ...(scenario.nodes.some(node => node.kind === 'Regional Router') ? { 'Route failovers': metrics.routeFailovers } : {}),
       ...(scenario.nodes.some(node => node.kind === 'Event Stream') ? { 'Peak stream consumer lag': metrics.peakStreamLag } : {}),
       ...(scenario.nodes.some(node => node.kind === 'Object Storage') ? { 'Object reads': metrics.objectReads, 'Object writes': metrics.objectWrites } : {}),

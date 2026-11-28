@@ -25,6 +25,11 @@ export const objectStorageDefaults = {
 
 export const defaultReplicationLagMs = 100
 export const defaultShardKeyCount = 1024
+export const defaultCdnHitRate = 0.9
+
+export function supportsCacheLookup(kind: ServiceKind) {
+  return kind === 'Cache' || kind === 'CDN'
+}
 
 export interface Dependency {
   id: string
@@ -53,6 +58,7 @@ export function newService(id: string, name: string, kind: ServiceKind): Service
   return {
     id, name, kind, processingLatencyMs: 10, maxConcurrent: 8, queueCapacity: 16, baseFailureRate: 0,
     ...(kind === 'Cache' ? { cacheHitRate: 0.8 } : {}),
+    ...(kind === 'CDN' ? { cacheHitRate: defaultCdnHitRate } : {}),
   }
 }
 

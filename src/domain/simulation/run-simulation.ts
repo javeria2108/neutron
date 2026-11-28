@@ -1,4 +1,4 @@
-import { defaultReplicationLagMs, defaultShardKeyCount, objectStorageDefaults, type Dependency, type Scenario, type ServiceNode } from '../model/scenario'
+import { defaultCdnHitRate, defaultReplicationLagMs, defaultShardKeyCount, objectStorageDefaults, supportsCacheLookup, type Dependency, type Scenario, type ServiceNode } from '../model/scenario'
 import { CircuitBreaker, type BreakerTransition } from './circuit-breaker'
 import { EventQueue } from './event-queue'
 import { SimulationError, validateRun } from './validate-run'
@@ -13,6 +13,7 @@ type Kind = BreakerTransition | 'outage-hit' | 'fast-fail' | 'arrival' | 'servic
   | 'primary-write' | 'replica-applied' | 'replica-fresh-read' | 'replica-stale-read'
   | 'pool-unavailable' | 'pool-saturated'
   | 'shard-routed' | 'shard-finished'
+  | 'cdn-hit' | 'cdn-miss'
 interface TraceEvent {
   callerId?: string
   routeTargetId?: string
@@ -80,7 +81,7 @@ export function runSimulation(draft: Scenario) {
   const faultTimeline: { timeMs: number; targetId: string; kind: 'outage-start' | 'outage-end' }[] = []
   const trace: TraceEvent[] = []
   const latencies: number[] = []
-  const metrics = { attempted: 0, success: 0, failed: 0, timeout: 0, rejected: 0, retries: 0, queueDrops: 0, fastFailures: 0, circuitOpens: 0, jobsCompleted: 0, jobsFailed: 0, peakBacklog: 0, cacheHits: 0, cacheMisses: 0, routeFailovers: 0, peakStreamLag: 0, objectReads: 0, objectWrites: 0, primaryWrites: 0, replicaReads: 0, staleReplicaReads: 0, poolUnavailable: 0, poolSaturated: 0, shardRequests: 0, shardFailures: 0 }
+  const metrics = { attempted: 0, success: 0, failed: 0, timeout: 0, rejected: 0, retries: 0, queueDrops: 0, fastFailures: 0, circuitOpens: 0, jobsCompleted: 0, jobsFailed: 0, peakBacklog: 0, cacheHits: 0, cacheMisses: 0, routeFailovers: 0, peakStreamLag: 0, objectReads: 0, objectWrites: 0, primaryWrites: 0, replicaReads: 0, staleReplicaReads: 0, poolUnavailable: 0, poolSaturated: 0, shardRequests: 0, shardFailures: 0, cdnHits: 0, cdnMisses: 0 }
   let backlog = 0
   const brokers = new Map<string, { pending: number; nextConsumer: number }>()
   const streams = new Map<string, Stream>()
@@ -359,15 +360,16 @@ export function runSimulation(draft: Scenario) {
       if (!failed && call.node.kind === 'Sharded Store') return dispatchShard()
       if (!failed && call.node.kind === 'Parallel Fan-out') return fanOut()
       if (!failed && call.node.kind === 'Event Stream') return finish(appendStream(call, service.dependencies))
-      if (!failed && call.node.kind === 'Cache') {
+      if (!failed && supportsCacheLookup(call.node.kind)) {
+        const cdn = call.node.kind === 'CDN'
         const hit = seededSample(workload.seed, JSON.stringify(['cache', call.node.id, call.requestId])) <
-          (call.node.cacheHitRate ?? 0)
-        record(call, hit ? 'cache-hit' : 'cache-miss')
+          (call.node.cacheHitRate ?? (cdn ? defaultCdnHitRate : 0))
+        record(call, `${cdn ? 'cdn' : 'cache'}-${hit ? 'hit' : 'miss'}`)
         if (hit) {
-          metrics.cacheHits++
+          metrics[cdn ? 'cdnHits' : 'cacheHits']++
           nextEdge = service.dependencies.length
         } else {
-          metrics.cacheMisses++
+          metrics[cdn ? 'cdnMisses' : 'cacheMisses']++
         }
       }
       advance(failed ? 'failed' : 'success')
@@ -445,7 +447,7 @@ export function runSimulation(draft: Scenario) {
   }
   latencies.sort((a, b) => a - b)
   const percentile = (fraction: number) => latencies[Math.ceil(fraction * latencies.length) - 1] ?? null
-  return freezeTree({ engineVersion: '1.10', scenario, faultTimeline, trace,
+  return freezeTree({ engineVersion: '1.11', scenario, faultTimeline, trace,
     metrics: { ...metrics, p50Ms: percentile(0.5), p95Ms: percentile(0.95), p99Ms: percentile(0.99) } })
 }
 

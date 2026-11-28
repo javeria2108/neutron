@@ -290,6 +290,40 @@ test('a Sharded Store isolates failures to the offline partition', async ({ page
   await expect(page.locator('#baseline-results').getByRole('cell', { name: 'shard-routed' })).toBeVisible()
 })
 
+test('CDN edge hits serve requests during an origin outage', async ({ page }) => {
+  await stubCloud(page, () => ({
+    title: 'Edge delivery', assumptions: 'The CDN has one origin.',
+    nodes: [
+      { id: 'gateway', name: 'Gateway', kind: 'Gateway' },
+      { id: 'cdn', name: 'Edge', kind: 'CDN' },
+      { id: 'origin', name: 'Origin', kind: 'Service' },
+    ],
+    edges: [{ source: 'gateway', target: 'cdn' }, { source: 'cdn', target: 'origin' }],
+  }))
+  await page.goto('/')
+  const prompt = page.getByLabel('Architecture prompt')
+  await prompt.fill('Design a CDN with one origin')
+  await page.getByRole('button', { name: 'Generate ↗' }).click()
+  await page.getByRole('button', { name: 'Replace canvas' }).click()
+  const edge = page.locator('.react-flow__node[data-id="cdn"]')
+  const probability = page.getByLabel('CDN hit probability (0 to 1)')
+  const success = page.getByRole('row', { name: 'Success rate' }).getByRole('cell').nth(1)
+  await edge.click()
+  await probability.fill('1')
+  await page.getByRole('button', { name: 'Save settings' }).click()
+  await prompt.fill('Take Origin down for 10 seconds')
+  await page.getByRole('button', { name: 'Preview experiment' }).click()
+  await page.getByRole('button', { name: 'Run experiment' }).click()
+  await expect(success).toHaveText('100%')
+  await expect(page.getByRole('row', { name: 'CDN hits' }).getByRole('cell').nth(1)).toHaveText('600')
+  await edge.click()
+  await probability.fill('0')
+  await page.getByRole('button', { name: 'Save settings' }).click()
+  await page.getByRole('button', { name: 'Run simulation' }).click()
+  await expect(success).toHaveText('83.33%')
+  await expect(page.getByRole('row', { name: 'CDN misses' }).getByRole('cell').nth(1)).toHaveText('600')
+})
+
 test('cloud explanations display verified citations and reject unknown evidence', async ({ page }) => {
   let invalid = false
   await stubCloud(page, () => ({ claims: [{

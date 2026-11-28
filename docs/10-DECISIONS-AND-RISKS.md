@@ -116,3 +116,7 @@ Engine 1.9 uses explicit Service nodes as instances, each with its own concurren
 ## ADR-025: Deterministic shard ownership
 
 Engine 1.10 cycles through a configurable synthetic key space and hashes each key with the workload seed and store ID. The hash selects one Database dependency in connection order. Partition outages leave ownership fixed, so retries use the same edge and other partitions keep serving their keys. Changing the partition count or connection order can remap keys. The model does not store per-key data.
+
+## ADR-026: CDN edge hits and origin misses
+
+Engine 1.11 reuses seeded Cache sampling for CDN nodes. A CDN has one origin and defaults to a 90% hit probability. Hits return after local processing; misses follow the origin edge's timeout, retries, and breaker. An outage of the CDN itself prevents lookups. CDN counters are separate from Cache counters. The model has no geographic routing, object contents, or expiry.

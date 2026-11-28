@@ -14,6 +14,7 @@ const eventKinds = new Set([
   "primary-write", "replica-applied", "replica-fresh-read", "replica-stale-read",
   "pool-unavailable", "pool-saturated",
   "shard-routed", "shard-finished",
+  "cdn-hit", "cdn-miss",
 ]);
 
 async function evidenceFor(label: string, run: RunResult) {
