@@ -3,7 +3,7 @@ import { checkoutScenario } from "../domain/model/checkout";
 import { newDependency, newService } from "../domain/model/scenario";
 import { compareOutage } from "./compare-scenario";
 import { previewOutage } from "./outage-experiment";
-import { buildRunEvidence, readRunExplanation } from "./run-evidence";
+import { buildRunEvidence, readRunExplanation, summarizeComparison } from "./run-evidence";
 
 test("grounds a worker-outage explanation in sampled events and measured metrics", async () => {
   const checkout = checkoutScenario();
@@ -28,6 +28,12 @@ test("grounds a worker-outage explanation in sampled events and measured metrics
   expect(explanation[0].metrics.map(metric => metric.value)).toEqual([2, 2, 2]);
   expect(explanation[0].events[0]).toMatchObject({ kind: "job-finished", outcome: "success", nodeId: "jobs" });
   expect(finished.timeMs).toBeGreaterThan(180);
+  const repaired = previewOutage(experiment.faulted, "Repair thumbnail worker").experiment;
+  expect(summarizeComparison(compareOutage(repaired, series).series)).toEqual([
+    expect.stringContaining("Baseline finished 2 of 2 requests successfully (100.0%)"),
+    expect.stringContaining("2 peak pending deliveries"),
+    expect.stringContaining("Repaired finished 2 of 2 requests successfully (100.0%)"),
+  ]);
 
   const unsampled = series.Faulted!.trace.find(event => !evidence[1].events.some(sample => sample.id === event.id))!;
   expect(() => readRunExplanation({ claims: [{ ...claim, eventIds: [`Faulted:${unsampled.id}`] }] }, evidence)).toThrow("outside the evidence sample");

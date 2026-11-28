@@ -72,12 +72,19 @@ test('cloud explanations display verified citations and reject unknown evidence'
     eventIds: [invalid ? 'Baseline:999999' : 'Baseline:1'],
   }] }))
   await page.goto('/')
-  await page.getByRole('button', { name: 'Inject provider outage' }).click()
+  const prompt = page.getByLabel('Architecture prompt')
+  for (const instruction of ['Take Orders down for 10 seconds', 'Repair Orders']) {
+    await prompt.fill(instruction)
+    await page.getByRole('button', { name: 'Preview experiment' }).click()
+    await page.getByRole('button', { name: 'Run experiment' }).click()
+  }
   await page.getByLabel('Question about these runs').fill('What happened in these runs?')
   const ask = page.getByRole('button', { name: 'Ask cloud Gemini' })
   await ask.click()
   await expect(page.getByText('Baseline:success = 600')).toBeVisible()
   await expect(page.getByText(/Baseline:1 · .* · arrival · gateway/)).toBeVisible()
+  await expect(page.getByText('Faulted finished 500 of 600 requests successfully (83.3%).')).toBeVisible()
+  await expect(page.getByText('Repaired finished 600 of 600 requests successfully (100.0%).')).toBeVisible()
   invalid = true
   await ask.click()
   await expect(page.getByText(/Cloud explanation unavailable/)).toBeVisible()

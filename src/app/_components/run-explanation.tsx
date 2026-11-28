@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { explainRun } from "@/adapters/ai/explain-run";
 import type { RunSeries } from "@/application/compare-scenario";
-import { buildRunEvidence, readRunExplanation } from "@/application/run-evidence";
+import { buildRunEvidence, readRunExplanation, summarizeComparison } from "@/application/run-evidence";
 
 type Response = {
   series: RunSeries;
@@ -21,6 +21,7 @@ export default function RunExplanation({ series }: { series: RunSeries }) {
   const [response, setResponse] = useState<Response | null>(null);
   const sequence = useRef(0);
   const current = response?.series === series ? response : null;
+  const comparison = summarizeComparison(series);
 
   async function submit() {
     const prompt = question.trim();
@@ -59,6 +60,8 @@ export default function RunExplanation({ series }: { series: RunSeries }) {
     </form>
     <small>Sends your question, run metrics, sampled trace events, and related settings to cloud Gemini.</small>
     <div aria-live="polite">
+      {current && current.status !== "waiting" && comparison.length > 0 &&
+        <ul>{comparison.map(line => <li key={line}>{line}</li>)}</ul>}
       {current?.status === "waiting" && <p>Waiting for cloud Gemini…</p>}
       {current?.status === "unavailable" && <p>Cloud explanation unavailable. The run comparison and trace show the measured results.</p>}
       {current?.status === "ready" && <>

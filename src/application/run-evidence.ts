@@ -13,15 +13,20 @@ async function evidenceFor(label: string, run: RunResult) {
   const { scenario, trace } = run;
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(scenario)));
   const workers = new Set(scenario.nodes.filter(node => node.kind === "Worker").map(node => node.id));
+  const lastOutageEnd = scenario.faults.reduce((latest, fault) => Math.max(latest, fault.endMs), 0);
   const byKind = new Map<string, (typeof trace)[number]>();
   for (const event of trace) {
+    if (lastOutageEnd && event.timeMs >= lastOutageEnd && event.kind === "root-finished" &&
+      event.outcome === "success" && !byKind.has("first-success-after-outages")) {
+      byKind.set("first-success-after-outages", event);
+    }
     const workerFinished = event.kind === "service-finished" && workers.has(event.nodeId);
     if (!workerFinished && !eventKinds.has(event.kind)) continue;
     const terminal = workerFinished || event.kind === "job-finished" || event.kind === "root-finished";
     const kind = terminal ? `${event.kind}:${event.outcome}` : event.kind;
     if (!byKind.has(kind)) byKind.set(kind, event);
   }
-  const events = [...byKind.values()].sort((a, b) => a.id - b.id).map(event => ({
+  const events = [...new Set(byKind.values())].sort((a, b) => a.id - b.id).map(event => ({
     ...event, ref: `${label}:${event.id}`,
   }));
   const relevantIds = new Set(events.flatMap(event => [event.nodeId, event.callerId]));
@@ -49,6 +54,21 @@ export async function buildRunEvidence(series: RunSeries) {
 }
 
 export type RunEvidence = Awaited<ReturnType<typeof buildRunEvidence>>;
+
+export function summarizeComparison(series: RunSeries) {
+  if (!series.Faulted) return [];
+  return labels.flatMap(label => {
+    const metrics = series[label]?.metrics;
+    if (!metrics) return [];
+    const rate = metrics.attempted ? ` (${(100 * metrics.success / metrics.attempted).toFixed(1)}%)` : "";
+    const hasJobs = labels.some(key => {
+      const stats = series[key]?.metrics;
+      return stats && (stats.jobsCompleted || stats.jobsFailed || stats.peakBacklog);
+    });
+    return [`${label} finished ${metrics.success} of ${metrics.attempted} requests successfully${rate}.` +
+      (hasJobs ? ` Background jobs completed ${metrics.jobsCompleted}, failed ${metrics.jobsFailed}, with ${metrics.peakBacklog} peak pending deliveries.` : "")];
+  });
+}
 
 const claimSchema = z.strictObject({
   text: z.string().trim().min(1).max(500),
