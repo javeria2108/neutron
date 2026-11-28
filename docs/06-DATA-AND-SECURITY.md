@@ -1,10 +1,10 @@
 # Data, persistence, security
 
 ## Storage strategy
-P0 local-first. Scenario drafts and saved runs in IndexedDB (preferred for larger event logs) or localStorage for small scenario metadata; use an adapter interface. Export/import versioned JSON. Firestore sync is P1 only; no authentication needed to try the demo.
+Projects are local-first. Guest project saves use localStorage. Signed-in users can explicitly save projects to their own Firestore collection. Both can export and import versioned JSON. Authentication is optional. Run traces remain in the current session.
 
 ## Versioned entities
-`Project {id,name,createdAt,updatedAt,schemaVersion,scenario}`; `RunRecord {id,projectId,engineVersion,scenarioHash,scenarioSnapshot,seed,metrics,events,createdAt}`. Dates are metadata outside the simulation core. Store canonical scenario snapshots with runs; never recompute old metrics using a changed scenario without explicit rerun.
+`Project {id,title,assumptions,updatedAt,schemaVersion,views,activeView,history}`. A view can carry its original graph, edited draft, and node positions. Firebase Authentication establishes ownership. Firestore stores the versioned payload under `users/{uid}/projects/{projectId}`. Dates are metadata outside the simulation core. Completed runs keep their immutable snapshots.
 
 ## Validation
 Zod schema on import, AI output, persisted data, and server boundaries. Domain semantic checks for node uniqueness, known endpoints, DAG constraint, one root, bounded fanout, positive timeouts, max retries, valid outage interval. Limit import size, graph size, event count and AI prompt length.
