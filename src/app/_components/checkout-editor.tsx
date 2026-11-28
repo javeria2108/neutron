@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { ConversationEntry, Project } from "@/application/projects";
+import ProjectLibrary from "./project-library";
 import Link from "next/link";
 import {
   Background,
@@ -83,24 +85,64 @@ function Workbench() {
   const [architecture, setArchitecture] = useState<ReturnType<typeof readArchitecture> | null>(null);
   const [activeView, setActiveView] = useState(-1);
   const [savedViews, setSavedViews] = useState<Record<number, { draft: typeof scenario; nodes: typeof nodes }>>({});
+  const [projectId, setProjectId] = useState(() => crypto.randomUUID());
+  const [projectTitle, setProjectTitle] = useState("");
+  const [chatOpen, setChatOpen] = useState(() => window.matchMedia("(min-width: 980px)").matches);
+  const [runContext, setRunContext] = useState(0);
+  const [history, setHistory] = useState<ConversationEntry[]>([]);
+  const [projectEpoch, setProjectEpoch] = useState(0);
+  const currentEpoch = useRef(0);
+  function addConversation(entry: ConversationEntry) {
+    if (currentEpoch.current === projectEpoch) setHistory(previous => [...previous, { ...entry, text: entry.text.slice(0, 2000) }].slice(-60));
+  }
   const [panel, setPanel] = useState<"catalog" | "settings" | null>(null);
   const editTarget = getEditTarget(scenario, scenario.nodes.find(n => n.id === selected), scenario.edges.find(e => e.id === selected));
   function inspectSelection(id: string) { select(id); setPanel("settings"); }
-  function showView(draft: typeof scenario, savedNodes?: typeof nodes) {
+  function viewNodes(draft: typeof scenario, positions?: Project["views"][number]["positions"]) {
     const vertical = window.matchMedia("(max-width: 600px)").matches;
-    const layout = savedNodes ? [] : graphLayout(draft, vertical);
-    setNodes(savedNodes ?? draft.nodes.map((node, index) => ({
-      id: node.id, position: layout[index], sourcePosition: vertical ? Position.Bottom : Position.Right,
+    const layout = graphLayout(draft, vertical);
+    return draft.nodes.map((node, index) => ({
+      id: node.id, position: positions && Object.hasOwn(positions, node.id) ? positions[node.id] : layout[index], sourcePosition: vertical ? Position.Bottom : Position.Right,
       targetPosition: vertical ? Position.Top : Position.Left, className: serviceClass(node.kind),
       data: { label: nodeLabel(node.name, node.kind) },
-    })));
+    }));
+  }
+  function showView(draft: typeof scenario, savedNodes?: typeof nodes) {
+    setNodes(savedNodes ?? viewNodes(draft));
     setFaultTarget(draft.nodes.find(node => node.kind === "Worker")?.id ?? draft.workload.rootId);
     setScenario(draft); select(draft.workload.rootId);
     setPanel(null); setSeries({}); setResult(null); setRunDraft(null); setPlaying(false);
     setConnectionWarning(""); setRunError(""); report("");
     requestAnimationFrame(() => requestAnimationFrame(() => void flow?.fitView({ padding: .18, maxZoom: 1.25 })));
   }
+  function snapshot(): Project {
+    const views = [{ name: "Overview", draft: architecture?.draft ?? scenario }, ...(architecture?.workflows ?? [])];
+    return {
+      schemaVersion: 1, id: projectId, title: projectTitle.trim() || architecture?.title || "Checkout Under Pressure",
+      assumptions: architecture?.assumptions ?? "", activeView: activeView + 1, history, updatedAt: new Date().toISOString(),
+      views: views.map((view, index) => {
+        const state = activeView === index - 1 ? { draft: scenario, nodes } : savedViews[index - 1];
+        return state ? { ...view, draft: state.draft, original: architecture ? view.draft : undefined,
+          positions: Object.fromEntries(state.nodes.map(node => [node.id, node.position])) } : view;
+      }),
+    };
+  }
+  function openProject(project: Project) {
+    currentEpoch.current++;
+    setProjectEpoch(currentEpoch.current);
+    setProjectId(project.id);
+    setProjectTitle(project.title);
+    setHistory(project.history);
+    setArchitecture({ title: project.title, assumptions: project.assumptions,
+      draft: project.views[0].original ?? project.views[0].draft,
+      workflows: project.views.slice(1).map(view => ({ name: view.name, draft: view.original ?? view.draft })) });
+    setActiveView(project.activeView - 1);
+    const entries = project.views.map(view => ({ draft: view.draft, nodes: viewNodes(view.draft, view.positions) }));
+    setSavedViews(Object.fromEntries(entries.map((entry, index) => [index - 1, entry])));
+    showView(entries[project.activeView].draft, entries[project.activeView].nodes);
+  }
   function replaceGraph(graph: ReturnType<typeof readArchitecture>, view: number) {
+    setProjectTitle(graph.title);
     setArchitecture(graph);
     setActiveView(view);
     setSavedViews({});
@@ -164,6 +206,7 @@ function Workbench() {
       setPanel(null);
       const completed = experiment ? compareOutage(experiment, series) : compareScenario(draft, series);
       setSeries(completed.series);
+      setRunContext(previous => previous + 1);
       setRunLabel(completed.label);
       setResult(completed.result);
       setScenario(draft);
@@ -248,20 +291,32 @@ function Workbench() {
   return (
     <main className="workbench">
       <header className="masthead">
-        <div className="brand">
+        <Link className="brand" href="/" aria-label="Neutron home">
           <i className="brand-mark" aria-hidden="true" />
           Neutron
-        </div>
+        </Link>
         <span className="product-name">/ &nbsp; Architecture studio</span>
-        <Link href="/ai-feasibility">AI diagnostics ↗</Link>
+        <Link className="diagnostics-link" href="/ai-feasibility">AI diagnostics</Link>
+        <ProjectLibrary snapshot={snapshot} open={openProject} title={projectTitle} rename={setProjectTitle} newProject={() => {
+          if (!window.confirm("Start a new project? Save the current project first if you want to keep it.")) return;
+          openProject({ schemaVersion: 1, id: crypto.randomUUID(), title: "Checkout Under Pressure", assumptions: "",
+            activeView: 0, views: [{ name: "Overview", draft: checkoutScenario() }], history: [], updatedAt: new Date().toISOString() });
+        }} />
       </header>
       <div className="studio">
         <div className="scenario-heading">
-          <div><div className="workspace-path">Workspace <span>/</span> Architecture</div><h1>{architecture?.title ?? "Checkout Under Pressure"}</h1></div>
-          <button className="run-button" onClick={() => execute(scenario)}><span aria-hidden="true">▷</span> Run simulation</button>
+          <div><div className="workspace-path">Workspace / Architecture</div><h1>{projectTitle.trim() || architecture?.title || "Checkout Under Pressure"}</h1></div>
+          <div className="scenario-actions">
+            <button aria-controls="run-chat" aria-expanded={chatOpen} onClick={() => setChatOpen(!chatOpen)}>Run chat</button>
+            <button className="run-button" onClick={() => execute(scenario)}><span aria-hidden="true">▷</span> Run simulation</button>
+          </div>
         </div>
-        <AiEditPanel scenario={scenario} target={editTarget} onApply={setScenario} onGenerate={replaceGraph}
+        {history.length > 0 && <details className="project-library"><summary>Conversation history</summary>
+          <ol>{history.map((entry, index) => <li key={index}><strong>{entry.role === "user" ? "You" : "Neutron"} </strong>{entry.text}</li>)}</ol>
+        </details>}
+        <AiEditPanel key={projectEpoch} onConversation={addConversation} scenario={scenario} target={editTarget} onApply={setScenario} onGenerate={replaceGraph}
           onExperiment={experiment => execute(experiment.kind === "repair" ? experiment.baseline : experiment.faulted, experiment)} />
+      <div className={chatOpen ? "studio-grid with-chat" : "studio-grid"}>
       <div className="workspace">
         <section aria-label="Architecture editor">
           <div className="toolbar">
@@ -496,8 +551,12 @@ function Workbench() {
               chooseRequest={chooseRequest}
             />
           )}
-          {result && <><RunComparison series={series} /><RunExplanation series={series} /></>}
+          {result && <RunComparison series={series} />}
         </section>
+      </div>
+      <aside id="run-chat" className="studio-chat" hidden={!chatOpen}>
+        <RunExplanation key={projectEpoch} series={series} context={runContext} onConversation={addConversation} onClose={() => setChatOpen(false)} />
+      </aside>
       </div>
       </div>
     </main>

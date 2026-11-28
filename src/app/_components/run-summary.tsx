@@ -8,12 +8,20 @@ export default function RunSummary({ run, label, requestId, chooseRequest }: { r
   const events = run.trace.filter(event => event.requestId === requestId)
   return <div id="baseline-results" className="run-summary" aria-label={label + ' run results'}>
     <h2>{label} results</h2>
-    <p>Engine {run.engineVersion} · seed {scenario.workload.seed} · {scenario.workload.arrivalRatePerSecond} req/s
+    <p className="run-meta">Engine {run.engineVersion} · seed {scenario.workload.seed} · {scenario.workload.arrivalRatePerSecond} req/s
       {' '}for {scenario.workload.durationMs / 1000} s · {scenario.faults.length ? 'scheduled faults' : 'no scheduled faults'}</p>
-    {run.faultTimeline.length > 0 && <ol aria-label="Outage timeline">{run.faultTimeline.map((event, index) =>
-      <li key={index}>{event.timeMs} ms: {labels.get(event.targetId)} outage {event.kind === 'outage-start' ? 'started' : 'ended'}</li>)}</ol>}
-    <dl>{Object.entries({
-      Requests: metrics.attempted, Successful: metrics.success, Failed: metrics.failed,
+    <dl className="result-cards">{[
+      ['Success rate', metrics.attempted ? `${(100 * metrics.success / metrics.attempted).toFixed(1)}%` : '—', `${metrics.success} of ${metrics.attempted} requests`],
+      ['Successful p95', metrics.p95Ms === null ? '—' : `${metrics.p95Ms} ms`, '95th percentile latency'],
+      ['Failed requests', metrics.failed + metrics.timeout + metrics.rejected, 'Failures, timeouts, and rejections'],
+      ['Retry attempts', metrics.retries, 'Across all dependencies'],
+    ].map(([label, value, note]) => <div key={label}><dt>{label}</dt><dd>{value}</dd><dd className="result-card-note">{note}</dd></div>)}</dl>
+    {run.faultTimeline.length > 0 && <details className="result-detail"><summary>Outage timeline</summary>
+      <ol aria-label="Outage timeline">{run.faultTimeline.map((event, index) =>
+        <li key={index}>{event.timeMs} ms · {labels.get(event.targetId)} outage {event.kind === 'outage-start' ? 'started' : 'ended'}</li>)}</ol></details>}
+    <details className="result-detail" open><summary>Run metrics</summary>
+    <dl className="result-metrics">{Object.entries({
+      Failed: metrics.failed,
       'Timed out': metrics.timeout, Rejected: metrics.rejected, Retries: metrics.retries,
       ...(metrics.jobsCompleted || metrics.jobsFailed ? { 'Jobs completed': metrics.jobsCompleted, 'Jobs failed': metrics.jobsFailed, 'Peak pending deliveries': metrics.peakBacklog } : {}),
       ...(scenario.nodes.some(node => node.kind === 'Cache') ? { 'Cache hits': metrics.cacheHits, 'Cache misses': metrics.cacheMisses } : {}),
@@ -28,16 +36,15 @@ export default function RunSummary({ run, label, requestId, chooseRequest }: { r
       ...(scenario.nodes.some(node => node.kind === 'Replica Pool') ? { 'Pool unavailable': metrics.poolUnavailable, 'Pool saturated': metrics.poolSaturated } : {}),
       ...(scenario.nodes.some(node => node.kind === 'Sharded Store') ? { 'Shard requests': metrics.shardRequests, 'Shard failures': metrics.shardFailures } : {}),
       'Queue drops': metrics.queueDrops,
-      'Success rate': metrics.attempted ? (100 * metrics.success / metrics.attempted).toFixed(1) + '%' : 'n/a',
+      'Successful p50': metrics.p50Ms === null ? '—' : `${metrics.p50Ms} ms`,
+      'Successful p99': metrics.p99Ms === null ? '—' : `${metrics.p99Ms} ms`,
     }).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    </details>
     {metrics.scheduledCompleted + metrics.scheduledFailed > 0 && <details><summary>Scheduled work trace</summary>
       <ol>{run.trace.filter(event => event.kind === 'schedule-finished').slice(0, 30).map(event =>
         <li key={event.id}>{event.timeMs} ms · {labels.get(event.nodeId)} · {event.outcome}</li>)}</ol>
     </details>}
-    <p>Successful request latency ({metrics.success} samples): {[
-      ['p50', metrics.p50Ms], ['p95', metrics.p95Ms], ['p99', metrics.p99Ms],
-    ].map(([label, value]) => label + ' ' + (value === null ? 'n/a' : value + ' ms')).join(' / ')}</p>
-    {metrics.attempted > 0 && <details open><summary>Request trace</summary>
+    {metrics.attempted > 0 && <details className="result-detail"><summary>Request trace</summary>
       <label>Request number <input type="number" min={1} max={metrics.attempted} value={requestId}
         onChange={event => {
           chooseRequest(Math.max(1, Math.min(metrics.attempted, Math.trunc(Number(event.target.value)) || 1)))

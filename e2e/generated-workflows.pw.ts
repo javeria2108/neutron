@@ -41,7 +41,7 @@ test('approval retains the overview and every named workflow', async ({ page }) 
   }
   await stubCloud(page, () => graph)
 
-  await page.goto('/')
+  await page.goto('/studio')
   await page.getByRole('textbox', { name: 'Architecture prompt' }).fill('Design a media platform')
   await page.getByRole('button', { name: 'Generate ↗' }).click()
   const views = page.getByRole('combobox', { name: 'Canvas view' })
@@ -67,7 +67,7 @@ test('approval retains the overview and every named workflow', async ({ page }) 
   await expect(summary.getByText('Cache hits', { exact: true }).locator('..')).toContainText('600')
   await expect(summary.getByText('Cache misses', { exact: true }).locator('..')).toContainText('0')
   await page.getByText('Architecture assumptions', { exact: true }).click()
-  await expect(page.getByText(graph.assumptions)).toBeVisible()
+  await expect(canvas.getByText(graph.assumptions, { exact: true })).toBeVisible()
   await views.selectOption({ label: 'Upload media' })
   await expect(node('upload')).toBeVisible()
   await expect(page.getByRole('heading', { name: graph.title })).toBeVisible()
@@ -88,7 +88,7 @@ test('a generated regional router shows fallback order and records failovers', a
       { source: 'router', target: 'east' },
     ],
   }))
-  await page.goto('/')
+  await page.goto('/studio')
   const prompt = page.getByLabel('Architecture prompt')
   await prompt.fill('Design a regional service')
   await page.getByRole('button', { name: 'Generate ↗' }).click()
@@ -121,7 +121,7 @@ test('a generated Join uses the quorum set in the inspector', async ({ page }) =
       { source: 'fan', target: 'join' },
     ],
   }))
-  await page.goto('/')
+  await page.goto('/studio')
   const prompt = page.getByLabel('Architecture prompt')
   await prompt.fill('Design two parallel branches and a join')
   await page.getByRole('button', { name: 'Generate ↗' }).click()
@@ -137,6 +137,7 @@ test('a generated Join uses the quorum set in the inspector', async ({ page }) =
   await page.getByRole('button', { name: 'Save settings' }).click()
   await page.getByRole('button', { name: 'Run simulation' }).click()
   await expect(success).toHaveText('100%')
+  await page.getByText('Request trace', { exact: true }).click()
   await expect(page.locator('#baseline-results').getByRole('cell', { name: 'fan-out-complete', exact: true })).toBeVisible()
 })
 
@@ -155,7 +156,7 @@ test('a generated stream exposes consumer lag and offsets during a worker outage
       { source: 'stream', target: 'audit' },
     ],
   }))
-  await page.goto('/')
+  await page.goto('/studio')
   const prompt = page.getByLabel('Architecture prompt')
   await prompt.fill('Design an upload stream with two consumers')
   await page.getByRole('button', { name: 'Generate ↗' }).click()
@@ -165,6 +166,7 @@ test('a generated stream exposes consumer lag and offsets during a worker outage
   await page.getByRole('button', { name: 'Run experiment' }).click()
   await expect(page.getByRole('row', { name: /Peak stream consumer lag/ }).getByRole('cell').nth(1)).toHaveText('10')
   const trace = page.locator('#baseline-results')
+  await trace.getByText('Request trace', { exact: true }).click()
   await expect(trace.getByRole('cell', { name: 'Upload events → Audit · offset 0' })).toBeVisible()
   await expect(trace.getByRole('cell', { name: 'Upload events → Indexer · offset 0' })).toBeVisible()
 })
@@ -178,7 +180,7 @@ test('a storage operation can be configured and compared under outage', async ({
     ],
     edges: [{ source: 'gateway', target: 'storage' }],
   }))
-  await page.goto('/')
+  await page.goto('/studio')
   const prompt = page.getByLabel('Architecture prompt')
   await prompt.fill('Design object uploads')
   await page.getByRole('button', { name: 'Generate ↗' }).click()
@@ -209,7 +211,7 @@ test('a Read Replica exposes stale reads and availability during a replica outag
       { source: 'replica', target: 'primary' },
     ],
   }))
-  await page.goto('/')
+  await page.goto('/studio')
   const prompt = page.getByLabel('Architecture prompt')
   await prompt.fill('Design a writable primary and a read replica')
   await page.getByRole('button', { name: 'Generate ↗' }).click()
@@ -241,7 +243,7 @@ test('a replica pool shifts traffic and reports when all instances are offline',
       { source: 'pool', target: 'beta' },
     ],
   }))
-  await page.goto('/')
+  await page.goto('/studio')
   const prompt = page.getByLabel('Architecture prompt')
   await prompt.fill('Design a replica pool')
   await page.getByRole('button', { name: 'Generate ↗' }).click()
@@ -271,7 +273,7 @@ test('a Sharded Store isolates failures to the offline partition', async ({ page
       { source: 'store', target: 'b' },
     ],
   }))
-  await page.goto('/')
+  await page.goto('/studio')
   const prompt = page.getByLabel('Architecture prompt')
   await prompt.fill('Design a sharded database')
   await page.getByRole('button', { name: 'Generate ↗' }).click()
@@ -287,6 +289,7 @@ test('a Sharded Store isolates failures to the offline partition', async ({ page
   const failed = Number(await failures.nth(1).innerText())
   expect(failed).toBeGreaterThan(0)
   expect(failed).toBeLessThan(600)
+  await page.getByText('Request trace', { exact: true }).click()
   await expect(page.locator('#baseline-results').getByRole('cell', { name: 'shard-routed' })).toBeVisible()
 })
 
@@ -300,7 +303,7 @@ test('CDN edge hits serve requests during an origin outage', async ({ page }) =>
     ],
     edges: [{ source: 'gateway', target: 'cdn' }, { source: 'cdn', target: 'origin' }],
   }))
-  await page.goto('/')
+  await page.goto('/studio')
   const prompt = page.getByLabel('Architecture prompt')
   await prompt.fill('Design a CDN with one origin')
   await page.getByRole('button', { name: 'Generate ↗' }).click()
@@ -331,7 +334,7 @@ test('cloud explanations display verified citations and reject unknown evidence'
     metricKeys: ['Baseline:success'],
     eventIds: [invalid ? 'Baseline:999999' : 'Baseline:1'],
   }] }))
-  await page.goto('/')
+  await page.goto('/studio')
   const prompt = page.getByLabel('Architecture prompt')
   for (const instruction of ['Take Orders down for 10 seconds', 'Repair Orders']) {
     await prompt.fill(instruction)
@@ -341,13 +344,16 @@ test('cloud explanations display verified citations and reject unknown evidence'
   await page.getByLabel('Question about these runs').fill('What happened in these runs?')
   const ask = page.getByRole('button', { name: 'Ask cloud Gemini' })
   await ask.click()
+  await page.getByText('Evidence (2)', { exact: true }).click()
   await expect(page.getByText('Baseline:success = 600')).toBeVisible()
   await expect(page.getByText(/Baseline:1 · .* · arrival · gateway/)).toBeVisible()
   await expect(page.getByText('Faulted finished 500 of 600 requests successfully (83.3%).')).toBeVisible()
   await expect(page.getByText('Repaired finished 600 of 600 requests successfully (100.0%).')).toBeVisible()
   invalid = true
+  await page.getByLabel('Question about these runs').fill('What changed after repair?')
   await ask.click()
   await expect(page.getByText(/Cloud explanation unavailable/)).toBeVisible()
+  await expect(page.getByRole('log', { name: 'Run conversation' }).getByText('The baseline trace starts at the gateway.')).toBeVisible()
   await expect(page.getByText('Unverified narrative')).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: 'Faulted', exact: true })).toBeVisible()
 })

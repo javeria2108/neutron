@@ -11,7 +11,7 @@ test('local edits bind the resolved target and report malformed responses', asyn
       }),
     } })
   })
-  await page.goto('/')
+  await page.goto('/studio')
   await page.getByLabel('Prompt action').selectOption('edit')
   const prompt = page.getByLabel('Architecture prompt')
   await prompt.fill('Set latency to 750 ms on Orders')
@@ -26,7 +26,7 @@ test('local edits bind the resolved target and report malformed responses', asyn
 })
 
 test('preview a named outage and compare the repaired run after approval', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/studio')
   const prompt = page.getByLabel('Architecture prompt')
   const preview = page.getByRole('button', { name: 'Preview experiment' })
   const approve = page.getByRole('button', { name: 'Run experiment' })
@@ -50,14 +50,14 @@ test('preview a named outage and compare the repaired run after approval', async
 })
 
 test('preview a named breaker edit and preserve the completed run on approval', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/studio')
   await page.getByRole('button', { name: 'Run simulation' }).click()
   const baseline = page.getByRole('heading', { name: 'Baseline results' })
   await expect(baseline).toBeVisible()
   await page.getByLabel('Architecture prompt').fill('Enable the circuit breaker between Orders and Database')
   await page.getByRole('button', { name: 'Preview edit' }).click()
   await expect(page.getByText('Orders → Database · Circuit breaker')).toBeVisible()
-  await expect(page.getByText(/Disabled → Enabled/)).toBeVisible()
+  await expect(page.getByRole('region', { name: 'AI edit' }).getByText(/Disabled → Enabled/)).toBeVisible()
   await page.getByRole('button', { name: 'Apply to draft' }).click()
   await expect(baseline).toBeVisible()
   await page.getByRole('button', { name: 'Preview edit' }).click()
@@ -65,7 +65,7 @@ test('preview a named breaker edit and preserve the completed run on approval', 
 })
 
 test('primary and secondary button labels remain readable on hover', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/studio')
   await page.getByLabel('Architecture prompt').fill('Design a booking system')
   const inspector = page.getByRole('button', { name: 'Inspector', exact: true })
   await inspector.hover()
@@ -84,7 +84,7 @@ test('an unavailable local model leaves manual editing usable', async ({ page })
   await page.addInitScript(() => {
     Object.defineProperty(window, 'LanguageModel', { value: undefined, configurable: true })
   })
-  await page.goto('/')
+  await page.goto('/studio')
   const panel = page.getByRole('region', { name: 'AI edit' })
   await page.getByLabel('Prompt action').selectOption('edit')
   await panel.getByRole('textbox').fill('Set processing latency to 750 ms')
@@ -99,7 +99,7 @@ test('an unavailable local model leaves manual editing usable', async ({ page })
 })
 
 test('edit the checkout graph and validate service settings', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/studio')
   await expect(page.locator('.react-flow__node')).toHaveCount(5)
   await expect(page.locator('.react-flow__edge')).toHaveCount(4)
   await page.locator('.react-flow__node').filter({ hasText: /^Payments$/ }).click()
@@ -120,7 +120,7 @@ test('edit the checkout graph and validate service settings', async ({ page }) =
 
 test('reject a cycle and show its reason on the canvas', async ({ page }) => {
   await page.setViewportSize({ width: 740, height: 650 })
-  await page.goto('/')
+  await page.goto('/studio')
   await expect(page.locator('.react-flow__edge')).toHaveCount(4)
   const source = page.locator('[data-id="payments"] .source')
   const target = page.locator('[data-id="orders"] .target')
@@ -131,19 +131,20 @@ test('reject a cycle and show its reason on the canvas', async ({ page }) => {
 })
 
 test('run an edited checkout and inspect its measured request latency', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/studio')
   await page.locator('.react-flow__node').filter({ hasText: /^Payments$/ }).click()
   await page.getByLabel('Processing latency (ms)').fill('30')
   await page.getByRole('button', { name: 'Save settings' }).click()
   await page.getByRole('button', { name: 'Run simulation' }).click()
   await expect(page.getByRole('heading', { name: 'Baseline results' })).toBeVisible()
-  await expect(page.getByText(/Successful request latency/)).toContainText('p95 70 ms')
+  await expect(page.locator('#baseline-results').getByText('Successful p95', { exact: true }).locator('..')).toContainText('70 ms')
+  await page.getByText('Request trace', { exact: true }).click()
   await expect(page.getByRole('row').filter({ hasText: 'root-finished' })).toContainText('70 ms')
 })
 
 test('follow an actual checkout from arrival through its first dependency on the canvas', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/')
+  await page.goto('/studio')
   await page.getByRole('button', { name: 'Run simulation' }).click()
   await expect(page.getByText('Run complete', { exact: true })).toBeInViewport()
   await expect(page.getByText(/Checkout #1 arrived at Gateway/)).toBeInViewport()
@@ -170,7 +171,7 @@ test('follow an actual checkout from arrival through its first dependency on the
 
 test('inject the provider outage, inspect a failure and compare a repaired run', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/')
+  await page.goto('/studio')
   await page.getByRole('button', { name: 'Inject provider outage' }).click()
   await expect(page.getByRole('heading', { name: 'Faulted results' })).toBeVisible()
   await page.getByRole('button', { name: 'Inspect first affected checkout' }).click()

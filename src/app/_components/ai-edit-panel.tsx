@@ -11,6 +11,7 @@ import { detectLocalModel, requestEdit, type InferencePath } from "@/adapters/ai
 import { previewEdit, readEditResponse, type EditPreview } from "@/application/scenario-edits";
 import type { EditTarget } from "@/contracts/architecture-edit";
 import type { Scenario } from "@/domain/model/scenario";
+import type { ConversationEntry } from "@/application/projects";
 
 interface Props {
   onGenerate: (graph: ReturnType<typeof readArchitecture>, view: number) => void;
@@ -18,11 +19,12 @@ interface Props {
   target?: EditTarget;
   onApply: (draft: Scenario) => void;
   onExperiment: (experiment: OutageExperiment) => void;
+  onConversation: (entry: ConversationEntry) => void;
 }
 
 const clarification = z.strictObject({ kind: z.literal("clarify") });
 
-export default function AiEditPanel({ scenario, target, onApply, onGenerate, onExperiment }: Props) {
+export default function AiEditPanel({ scenario, target, onApply, onGenerate, onExperiment, onConversation }: Props) {
   const [mode, setMode] = useState<"generate" | "edit">("generate");
   const [workflow, chooseWorkflow] = useState(-1);
   const [generated, setGenerated] = useState<{ original: Scenario; graph: ReturnType<typeof readArchitecture> } | null>(null);
@@ -41,6 +43,7 @@ export default function AiEditPanel({ scenario, target, onApply, onGenerate, onE
   async function propose(path: InferencePath) {
     const instruction = request.trim();
     if (!instruction || busy) return;
+    onConversation({ role: "user", text: instruction });
     setBusy(true);
     setGenerated(null);
     setProposal(null);
@@ -49,7 +52,9 @@ export default function AiEditPanel({ scenario, target, onApply, onGenerate, onE
     setStatus("");
     try {
       if (experimentPrompt) {
-        setExperiment({ original: scenario, preview: previewOutage(scenario, instruction) });
+        const preview = previewOutage(scenario, instruction);
+        setExperiment({ original: scenario, preview });
+        onConversation({ role: "assistant", text: `${preview.name} · ${preview.experiment.kind} ${preview.schedule}` });
         return;
       }
       if (generating) {
@@ -63,6 +68,7 @@ export default function AiEditPanel({ scenario, target, onApply, onGenerate, onE
         );
         chooseWorkflow(-1);
         setGenerated({ original: scenario, graph });
+        onConversation({ role: "assistant", text: [graph.title, graph.assumptions].filter(Boolean).join("\n") });
         setStatus("Review this architecture before replacing the canvas and its runs.");
         return;
       }
@@ -96,6 +102,7 @@ export default function AiEditPanel({ scenario, target, onApply, onGenerate, onE
         return;
       }
       setProposal({ original: scenario, preview, name });
+      onConversation({ role: "assistant", text: `${preview.field} · ${preview.before} → ${preview.after}` });
       setStatus("Review the proposed change.");
     } catch (error) {
       if (error instanceof z.ZodError) {
