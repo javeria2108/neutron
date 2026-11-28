@@ -6,9 +6,10 @@ import { SimulationError, validateRun } from './validate-run'
 type Outcome = 'success' | 'failed' | 'timeout' | 'rejected'
 type Kind = BreakerTransition | 'outage-hit' | 'fast-fail' | 'arrival' | 'service-start' | 'service-complete' | 'service-finished' | 'queued' | 'queue-drop'
   | 'attempt' | 'timeout' | 'response' | 'retry' | 'late-response' | 'root-finished' | 'job-accepted' | 'job-finished'
-  | 'cache-hit' | 'cache-miss'
+  | 'cache-hit' | 'cache-miss' | 'route-selected' | 'route-failover'
 interface TraceEvent {
   callerId?: string
+  routeTargetId?: string
   id: number
   timeMs: number
   requestId: number
@@ -48,14 +49,14 @@ export function runSimulation(draft: Scenario) {
   const { workload } = scenario
   const queue = new EventQueue<() => void>()
   const services = new Map(scenario.nodes.map(node => [node.id, {
-    node, active: 0, waiting: [] as Call[], dependencies: scenario.edges.filter(edge => edge.source === node.id),
+    node, active: 0, waiting: [] as Call[], nextRoute: 0, dependencies: scenario.edges.filter(edge => edge.source === node.id),
   }]))
   const breakers = new Map(scenario.edges.flatMap(edge => edge.circuitBreaker
     ? [[edge.id, new CircuitBreaker(edge.circuitBreaker)] as const] : []))
   const faultTimeline: { timeMs: number; targetId: string; kind: 'outage-start' | 'outage-end' }[] = []
   const trace: TraceEvent[] = []
   const latencies: number[] = []
-  const metrics = { attempted: 0, success: 0, failed: 0, timeout: 0, rejected: 0, retries: 0, queueDrops: 0, fastFailures: 0, circuitOpens: 0, jobsCompleted: 0, jobsFailed: 0, peakBacklog: 0, cacheHits: 0, cacheMisses: 0 }
+  const metrics = { attempted: 0, success: 0, failed: 0, timeout: 0, rejected: 0, retries: 0, queueDrops: 0, fastFailures: 0, circuitOpens: 0, jobsCompleted: 0, jobsFailed: 0, peakBacklog: 0, cacheHits: 0, cacheMisses: 0, routeFailovers: 0 }
   let backlog = 0
   const brokers = new Map<string, { pending: number; nextConsumer: number }>()
   let now = 0
@@ -66,10 +67,11 @@ export function runSimulation(draft: Scenario) {
     queue.enqueue(now + delay, priority, action)
   }
 
-  function record(call: Call, kind: Kind, outcome?: Outcome) {
+  function record(call: Call, kind: Kind, outcome?: Outcome, routeTargetId?: string) {
     if (trace.length >= 200000) throw new SimulationError('Trace limit reached. Reduce the workload.')
     trace.push({ id: trace.length + 1, timeMs: now, requestId: call.requestId,
-      callerId: call.callerId, attemptId: call.attemptId, nodeId: call.node.id, kind, outcome })
+      callerId: call.callerId, attemptId: call.attemptId, nodeId: call.node.id, kind, outcome,
+      ...(routeTargetId === undefined ? {} : { routeTargetId }) })
   }
 
   function admit(call: Call) {
@@ -135,6 +137,10 @@ export function runSimulation(draft: Scenario) {
         attempt(call, dependency, 0, advance)
         return
       }
+      finish(outcome)
+    }
+
+    function finish(outcome: Outcome) {
       service.active--
       record(call, 'service-finished', outcome)
       const waiting = service.waiting.shift()
@@ -142,11 +148,28 @@ export function runSimulation(draft: Scenario) {
       call.reply(outcome)
     }
 
+    function route(index: number, previous?: Outcome) {
+      const dependency = service.dependencies[index]
+      if (!dependency) return finish(previous ?? 'failed')
+      if (previous) metrics.routeFailovers++
+      record(call, previous ? 'route-failover' : 'route-selected', previous, dependency.target)
+      attempt(call, dependency, 0, outcome => {
+        if (outcome === 'success' || call.node.kind === 'Load Balancer') finish(outcome)
+        else route(index + 1, outcome)
+      })
+    }
+
     const outage = scenario.faults.some(fault => fault.targetId === call.node.id && fault.startMs <= now && now < fault.endMs)
     if (outage) record(call, 'outage-hit')
     schedule(call.node.processingLatencyMs, 0, () => {
       const failed = outage || failureSample(workload.seed, call.attemptId) < call.node.baseFailureRate
       record(call, 'service-complete', failed ? 'failed' : 'success')
+      if (!failed && call.node.kind === 'Load Balancer') {
+        const index = service.nextRoute
+        service.nextRoute = (index + 1) % service.dependencies.length
+        return route(index)
+      }
+      if (!failed && call.node.kind === 'Regional Router') return route(0)
       if (!failed && call.node.kind === 'Cache') {
         const hit = failureSample(workload.seed, JSON.stringify(['cache', call.node.id, call.requestId])) <
           (call.node.cacheHitRate ?? 0)
@@ -233,7 +256,7 @@ export function runSimulation(draft: Scenario) {
   }
   latencies.sort((a, b) => a - b)
   const percentile = (fraction: number) => latencies[Math.ceil(fraction * latencies.length) - 1] ?? null
-  return freezeTree({ engineVersion: '1.3', scenario, faultTimeline, trace,
+  return freezeTree({ engineVersion: '1.4', scenario, faultTimeline, trace,
     metrics: { ...metrics, p50Ms: percentile(0.5), p95Ms: percentile(0.95), p99Ms: percentile(0.99) } })
 }
 

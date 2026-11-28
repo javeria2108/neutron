@@ -7,7 +7,7 @@ const eventKinds = new Set([
   "arrival", "outage-hit", "timeout", "queue-drop", "retry", "fast-fail",
   "circuit-open", "circuit-half-open", "circuit-close", "root-finished",
   "job-accepted", "job-finished",
-  "cache-hit", "cache-miss",
+  "cache-hit", "cache-miss", "route-selected", "route-failover",
 ]);
 
 async function evidenceFor(label: string, run: RunResult) {
@@ -30,7 +30,7 @@ async function evidenceFor(label: string, run: RunResult) {
   const events = [...new Set(byKind.values())].sort((a, b) => a.id - b.id).map(event => ({
     ...event, ref: `${label}:${event.id}`,
   }));
-  const relevantIds = new Set(events.flatMap(event => [event.nodeId, event.callerId]));
+  const relevantIds = new Set(events.flatMap(event => [event.nodeId, event.callerId, event.routeTargetId]));
   for (const fault of scenario.faults.slice(0, 8)) relevantIds.add(fault.targetId);
   return {
     label,

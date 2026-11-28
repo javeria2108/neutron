@@ -73,6 +73,37 @@ test('approval retains the overview and every named workflow', async ({ page }) 
   await expect(page.getByRole('heading', { name: graph.title })).toBeVisible()
 })
 
+test('a generated regional router shows fallback order and records failovers', async ({ page }) => {
+  await stubCloud(page, () => ({
+    title: 'Regional service', assumptions: 'West is primary.',
+    nodes: [
+      { id: 'gateway', name: 'Gateway', kind: 'Gateway' },
+      { id: 'router', name: 'Regional routing', kind: 'Regional Router' },
+      { id: 'west', name: 'West', kind: 'Service' },
+      { id: 'east', name: 'East', kind: 'Service' },
+    ],
+    edges: [
+      { source: 'gateway', target: 'router' },
+      { source: 'router', target: 'west' },
+      { source: 'router', target: 'east' },
+    ],
+  }))
+  await page.goto('/')
+  const prompt = page.getByLabel('Architecture prompt')
+  await prompt.fill('Design a regional service')
+  await page.getByRole('button', { name: 'Generate ↗' }).click()
+  await page.getByRole('button', { name: 'Replace canvas' }).click()
+  await page.locator('.react-flow__node[data-id="router"]').click()
+  await expect(page.getByRole('list', { name: 'Routing targets' }).getByRole('listitem'))
+    .toHaveText(['West', 'East'])
+  await prompt.fill('Take West down for 10 seconds')
+  await page.getByRole('button', { name: 'Preview experiment' }).click()
+  await page.getByRole('button', { name: 'Run experiment' }).click()
+  const comparison = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Faulted', exact: true }) })
+  await expect(comparison.getByRole('row', { name: /Route failovers/ }).getByRole('cell').nth(1)).toHaveText('100')
+  await expect(comparison.getByRole('row', { name: /Success rate/ }).getByRole('cell').nth(1)).toHaveText('100%')
+})
+
 test('cloud explanations display verified citations and reject unknown evidence', async ({ page }) => {
   let invalid = false
   await stubCloud(page, () => ({ claims: [{

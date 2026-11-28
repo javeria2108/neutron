@@ -88,3 +88,7 @@ The explanation panel also summarizes measured outcomes by run label. The first 
 ## ADR-018: Seeded cache lookups
 
 Engine 1.3 samples hits per request and Cache node so comparisons and retries preserve lookup decisions. A successful lookup records a hit or miss after local processing. Hits skip downstream calls, while misses follow the ordinary dependency path.
+
+## ADR-019: Round-robin routing and ordered failover
+
+Engine 1.4 uses downstream edge order as routing order. A Load Balancer dispatches once per lookup, while a Regional Router exhausts each edge's policy before trying the next target. The inspector shows route order, and recorded selections and failovers carry a target ID.

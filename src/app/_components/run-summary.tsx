@@ -17,6 +17,7 @@ export default function RunSummary({ run, label, requestId, chooseRequest }: { r
       'Timed out': metrics.timeout, Rejected: metrics.rejected, Retries: metrics.retries,
       ...(metrics.jobsCompleted || metrics.jobsFailed ? { 'Jobs completed': metrics.jobsCompleted, 'Jobs failed': metrics.jobsFailed, 'Peak pending deliveries': metrics.peakBacklog } : {}),
       ...(scenario.nodes.some(node => node.kind === 'Cache') ? { 'Cache hits': metrics.cacheHits, 'Cache misses': metrics.cacheMisses } : {}),
+      ...(scenario.nodes.some(node => node.kind === 'Regional Router') ? { 'Route failovers': metrics.routeFailovers } : {}),
       'Queue drops': metrics.queueDrops,
       'Success rate': metrics.attempted ? (100 * metrics.success / metrics.attempted).toFixed(1) + '%' : 'n/a',
     }).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
@@ -31,7 +32,7 @@ export default function RunSummary({ run, label, requestId, chooseRequest }: { r
         }} /></label>
       <div className="trace-scroll"><table><thead><tr><th>Time</th><th>Event</th><th>Component</th><th>Attempt</th><th>Outcome</th></tr></thead>
         <tbody>{events.slice(page * 100, (page + 1) * 100).map(event => <tr key={event.id}><td>{event.timeMs} ms</td><td>{event.kind}</td>
-          <td>{labels.get(event.nodeId)}</td><td>{event.attemptId}</td><td>{event.outcome ?? '—'}</td></tr>)}</tbody>
+          <td>{labels.get(event.nodeId)}{event.routeTargetId && ` → ${labels.get(event.routeTargetId)}`}</td><td>{event.attemptId}</td><td>{event.outcome ?? '—'}</td></tr>)}</tbody>
       </table></div>
       {events.length > 100 && <nav aria-label="Trace pages">
         <button disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>

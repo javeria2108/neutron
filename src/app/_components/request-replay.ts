@@ -15,6 +15,8 @@ export function describeStep(run: RunResult, event: RunResult['trace'][number]) 
     case 'job-finished': return service + ' background delivery finished: ' + event.outcome
     case 'cache-hit': return `${service} served the request from cache.`
     case 'cache-miss': return `${service} missed the cache and continued along its configured dependencies.`
+    case 'route-selected': return `${service} selected ${name(event.routeTargetId)}.`
+    case 'route-failover': return `${service} tried ${name(event.routeTargetId)} after the previous route returned ${event.outcome}.`
     case 'arrival': return `${request} arrived at ${service}.`
     case 'attempt': return `${caller} called ${service} for ${request.toLowerCase()}.`
     case 'response': return `${service} replied to ${caller} with outcome: ${event.outcome}.`

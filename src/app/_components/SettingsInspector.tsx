@@ -33,8 +33,8 @@ function field(label: string, name: string, value: number, step = "1") {
 export function SettingsInspector({ scenario, selected, message, report, onApply, onRename, onRemove }: Props) {
   const service = scenario.nodes.find((node) => node.id === selected);
   const edge = scenario.edges.find((item) => item.id === selected);
-
-
+  const routing = service?.kind === "Load Balancer" || service?.kind === "Regional Router";
+  const routes = routing ? scenario.edges.filter(item => item.source === selected) : [];
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -75,6 +75,12 @@ export function SettingsInspector({ scenario, selected, message, report, onApply
         {service && (
           <>
             <p>{service.kind}</p>
+            {routing && <>
+              <p>{service.kind === "Regional Router" ? "Failover in connection order" : "Round-robin routing"}</p>
+              {routes.length ? <ol aria-label="Routing targets">{routes.map(route =>
+                <li key={route.id}>{scenario.nodes.find(node => node.id === route.target)?.name ?? route.target}</li>
+              )}</ol> : <p>Connect at least one routing target.</p>}
+            </>}
             <label>
               Name
               <input

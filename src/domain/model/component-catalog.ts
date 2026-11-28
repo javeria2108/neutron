@@ -17,7 +17,7 @@ export const componentCatalog = [
   entry('Pub/Sub Topic', 'background', 'Delivers a publication to independent subscriptions.', ['SNS', 'event topic']),
   entry('Event Stream', 'planned', 'Retains ordered records per partition. Consumer groups track independent offsets.', ['Kafka', 'Kinesis']),
   entry('Dead Letter Queue', 'planned', 'Retains messages after the delivery attempt limit is exhausted.', ['DLQ']),
-  entry('Load Balancer', 'planned', 'Routes a request to one eligible target using a balancing policy.', ['ALB', 'reverse proxy']),
+  entry('Load Balancer', 'request-response', 'Sends each call to one downstream target in round-robin order.', ['ALB', 'reverse proxy']),
   entry('Replica Pool', 'planned', 'Supplies independently available instances with per-instance capacity.', ['service replicas']),
   entry('Rate Limiter', 'planned', 'Admits or rejects requests against a configured budget and time window.', ['token bucket']),
   entry('CDN', 'planned', 'Serves edge-cache hits and forwards misses to the origin.', ['edge cache', 'content delivery network']),
@@ -27,7 +27,7 @@ export const componentCatalog = [
   entry('Parallel Fan-out', 'planned', 'Starts independent downstream calls at the same virtual time.', ['scatter']),
   entry('Join', 'planned', 'Continues after a specified set or quorum of parallel calls completes.', ['gather', 'fan-in']),
   entry('Scheduler', 'planned', 'Triggers independent work according to a virtual-time schedule.', ['cron', 'scheduled job']),
-  entry('Regional Router', 'planned', 'Selects an available region according to routing and failover policy.', ['global traffic manager']),
+  entry('Regional Router', 'request-response', 'Tries downstream targets in connection order and fails over when a target call fails.', ['global traffic manager']),
 ] as const
 
 export const serviceKinds = componentCatalog.map(component => component.kind)

@@ -72,6 +72,9 @@ export function validateTopology(scenario: Scenario) {
   }
   const disconnected = nodes.find(node => node.id !== workload.rootId && !edges.some(edge => edge.target === node.id))
   if (disconnected) throw new SimulationError(`Connect ${disconnected.name} to the gateway path before running.`)
+  const unrouted = nodes.find(node => (node.kind === 'Load Balancer' || node.kind === 'Regional Router') &&
+    !edges.some(edge => edge.source === node.id))
+  if (unrouted) throw new SimulationError('Connect ' + unrouted.name + ' to at least one routing target.')
   integer(workload.durationMs, 1, 600000, 'Workload duration')
   integer(workload.arrivalRatePerSecond, 0, 1000, 'Arrival rate')
   integer(workload.seed, 0, 0xffffffff, 'Seed')

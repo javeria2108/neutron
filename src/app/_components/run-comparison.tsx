@@ -24,7 +24,11 @@ export default function RunComparison({ series }: { series: RunSeries }) {
   const outageTarget = series.outageTargetId
   const thirdLabel = outageTarget ? 'Repaired' : 'Mitigated'
   const runs = [series.Baseline, series.Faulted, series[thirdLabel]]
-  const displayedRows = runs.some(run => run?.scenario.nodes.some(node => node.kind === 'Cache')) ? [...rows, ...cacheRows] : rows
+  const displayedRows = [...rows]
+  if (runs.some(run => run?.scenario.nodes.some(node => node.kind === 'Cache'))) displayedRows.push(...cacheRows)
+  if (runs.some(run => run?.scenario.nodes.some(node => node.kind === 'Regional Router'))) {
+    displayedRows.push({ label: 'Route failovers', value: r => r.metrics.routeFailovers, unit: '' })
+  }
   const reference = series.Faulted?.scenario
   const repaired = series.Mitigated?.scenario
   const name = (id: string) => reference?.nodes.find(node => node.id === id)?.name ?? id
