@@ -13,6 +13,8 @@ Seeded 32-bit PRNG (e.g. mulberry32 or xorshift32), tested against golden fixtur
 `Node`: id, kind, processingLatencyMs, maxConcurrent, queueCapacity, baseFailureRate (0..1). `Edge`: id, source, target, timeoutMs, maxRetries, retryBackoffMs, circuitBreaker? {failureThreshold, windowMs, openDurationMs, halfOpenMaxProbes}. `Workload`: durationMs, arrivalRatePerSecond, rootId, seed. `Fault`: outage {targetId,startMs,endMs}; optionally latency multiplier later. Use bounded integer ranges.
 
 ## Request semantics — must settle before implementation
+
+After successful local Cache processing, a seeded sample keyed to the request and Cache node determines the outcome. A hit completes locally. A miss follows the configured dependencies using their existing deadlines and retries. New Cache nodes default to an 80% hit probability. Drafts without the field retain their previous forwarding behavior. This probability model has no keys, warm-up, eviction, or expiry.
 A root request enters Gateway. A service processes a request, then invokes its declared downstream dependencies in deterministic order **sequentially for MVP**; response succeeds only if all required downstream calls succeed. No parallel fan-out, asynchronous queues, or fallback business logic in MVP. Clearly label this simplification. Each downstream attempt can time out; retry uses configured backoff; timeout cancellation and late completions must not double-complete a parent. Service capacity and bounded FIFO waiting queue apply per node. Queue overflow yields immediate rejection. A failed required dependency propagates failure upstream. If a circuit is open, the call fails fast; no retry of an open-circuit rejection unless explicitly specified.
 
 ## Events (suggested)

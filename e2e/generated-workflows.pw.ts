@@ -22,18 +22,20 @@ async function stubCloud(page: Page, respond: () => unknown) {
 
 test('approval retains the overview and every named workflow', async ({ page }) => {
   const feed = { source: 'gateway', target: 'feed' }
+  const origin = { source: 'feed', target: 'database' }
   const upload = { source: 'gateway', target: 'upload' }
   const graph = {
     title: 'Media platform',
     assumptions: 'Each upload creates one thumbnail job.',
     nodes: [
       { id: 'gateway', name: 'API gateway', kind: 'Gateway' },
-      { id: 'feed', name: 'Feed service', kind: 'Service' },
+      { id: 'feed', name: 'Feed cache', kind: 'Cache' },
+      { id: 'database', name: 'Feed database', kind: 'Database' },
       { id: 'upload', name: 'Upload service', kind: 'Service' },
     ],
-    edges: [feed, upload],
+    edges: [feed, origin, upload],
     workflows: [
-      { name: 'Open feed', edges: [feed] },
+      { name: 'Open feed', edges: [feed, origin] },
       { name: 'Upload media', edges: [upload] },
     ],
   }
@@ -57,6 +59,13 @@ test('approval retains the overview and every named workflow', async ({ page }) 
   await views.selectOption({ label: 'Open feed' })
   await expect(node('feed')).toBeVisible()
   await expect(node('upload')).toHaveCount(0)
+  await node('feed').click()
+  await page.getByLabel('Cache hit probability (0 to 1)').fill('1')
+  await page.getByRole('button', { name: 'Save settings' }).click()
+  await page.getByRole('button', { name: 'Run simulation' }).click()
+  const summary = page.locator('#baseline-results')
+  await expect(summary.getByText('Cache hits', { exact: true }).locator('..')).toContainText('600')
+  await expect(summary.getByText('Cache misses', { exact: true }).locator('..')).toContainText('0')
   await page.getByText('Architecture assumptions', { exact: true }).click()
   await expect(page.getByText(graph.assumptions)).toBeVisible()
   await views.selectOption({ label: 'Upload media' })

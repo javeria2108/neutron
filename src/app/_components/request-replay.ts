@@ -13,6 +13,8 @@ export function describeStep(run: RunResult, event: RunResult['trace'][number]) 
     case 'circuit-close': return `The probe succeeded. The circuit from ${caller} to ${service} closed.`
     case 'job-accepted': return service + ' accepted a background delivery.'
     case 'job-finished': return service + ' background delivery finished: ' + event.outcome
+    case 'cache-hit': return `${service} served the request from cache.`
+    case 'cache-miss': return `${service} missed the cache and continued along its configured dependencies.`
     case 'arrival': return `${request} arrived at ${service}.`
     case 'attempt': return `${caller} called ${service} for ${request.toLowerCase()}.`
     case 'response': return `${service} replied to ${caller} with outcome: ${event.outcome}.`

@@ -105,6 +105,7 @@ export function SettingsInspector({ scenario, selected, message, report, onApply
               service.baseFailureRate,
               "any",
             )}
+            {service.kind === "Cache" && field("Cache hit probability (0 to 1)", "cacheHitRate", service.cacheHitRate ?? 0, "any")}
           </>
         )}
         {edge && (

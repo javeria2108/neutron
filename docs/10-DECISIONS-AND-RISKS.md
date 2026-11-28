@@ -84,3 +84,7 @@ Named outage prompts default to simulation time zero and can specify a start tim
 Cloud explanations receive measured metrics, scenario hashes, relevant settings, and a deterministic sample of trace events from the completed runs. Event IDs are scoped to their run label. Each claim needs at least one citation and every citation must resolve inside the sent bundle. The UI displays the original metric values and event details next to the advisory text and retains the deterministic comparison and trace if the response fails validation.
 
 The explanation panel also summarizes measured outcomes by run label. The first recorded root success after scheduled outages helps distinguish recovery within a faulted run from a separate repaired run.
+
+## ADR-018: Seeded cache lookups
+
+Engine 1.3 samples hits per request and Cache node so comparisons and retries preserve lookup decisions. A successful lookup records a hit or miss after local processing. Hits skip downstream calls, while misses follow the ordinary dependency path.

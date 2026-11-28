@@ -7,6 +7,7 @@ const eventKinds = new Set([
   "arrival", "outage-hit", "timeout", "queue-drop", "retry", "fast-fail",
   "circuit-open", "circuit-half-open", "circuit-close", "root-finished",
   "job-accepted", "job-finished",
+  "cache-hit", "cache-miss",
 ]);
 
 async function evidenceFor(label: string, run: RunResult) {

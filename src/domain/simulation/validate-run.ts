@@ -49,6 +49,10 @@ export function validateTopology(scenario: Scenario) {
     if (!Number.isFinite(node.baseFailureRate) || node.baseFailureRate < 0 || node.baseFailureRate > 1) {
       throw new SimulationError(node.name + ' failure probability must be between 0 and 1.')
     }
+    if (node.cacheHitRate !== undefined && (node.kind !== 'Cache' ||
+        !Number.isFinite(node.cacheHitRate) || node.cacheHitRate < 0 || node.cacheHitRate > 1)) {
+      throw new SimulationError(node.name + ' hit probability must be between 0 and 1 and belongs on a Cache.')
+    }
   }
   const validated: Dependency[] = []
   for (const edge of edges) {

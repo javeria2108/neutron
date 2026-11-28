@@ -27,6 +27,7 @@ export const serviceSettings = z.object({
   maxConcurrent: integer(...simulationLimits.maxConcurrent),
   queueCapacity: integer(...simulationLimits.queueCapacity),
   baseFailureRate: z.coerce.number().min(0).max(1),
+  cacheHitRate: z.coerce.number().min(0).max(1).optional(),
 });
 export const edgeSettings = z.object({
   timeoutMs: integer(...simulationLimits.timeoutMs),
@@ -77,6 +78,9 @@ export function updateService(
   service: ServiceNode,
 ): Scenario {
   const settings = serviceSettings.parse(service);
+  if (service.kind !== "Cache" && settings.cacheHitRate !== undefined) {
+    throw new Error("Only Cache components have a hit probability.");
+  }
   return {
     ...scenario,
     nodes: scenario.nodes.map((node) =>

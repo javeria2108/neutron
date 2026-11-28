@@ -15,10 +15,16 @@ const rows: { label: string; value: (r: RunResult) => number | null; unit: strin
   { label: 'Queue drops', value: r => r.metrics.queueDrops, unit: '' },
 ]
 
+const cacheRows: typeof rows = [
+  { label: 'Cache hits', value: r => r.metrics.cacheHits, unit: '' },
+  { label: 'Cache misses', value: r => r.metrics.cacheMisses, unit: '' },
+]
+
 export default function RunComparison({ series }: { series: RunSeries }) {
   const outageTarget = series.outageTargetId
   const thirdLabel = outageTarget ? 'Repaired' : 'Mitigated'
   const runs = [series.Baseline, series.Faulted, series[thirdLabel]]
+  const displayedRows = runs.some(run => run?.scenario.nodes.some(node => node.kind === 'Cache')) ? [...rows, ...cacheRows] : rows
   const reference = series.Faulted?.scenario
   const repaired = series.Mitigated?.scenario
   const name = (id: string) => reference?.nodes.find(node => node.id === id)?.name ?? id
@@ -38,7 +44,7 @@ export default function RunComparison({ series }: { series: RunSeries }) {
         up to {policy.halfOpenMaxProbes} recovery probes.</p>
     })}
     <div className="trace-scroll"><table><thead><tr><th>Metric</th><th>Baseline</th><th>Faulted</th><th>{thirdLabel}</th><th>{thirdLabel} − faulted</th></tr></thead>
-      <tbody>{rows.map(row => {
+      <tbody>{displayedRows.map(row => {
         const values = runs.map(run => run ? row.value(run) : null)
         const delta = values[1] !== null && values[2] !== null ? values[2] - values[1] : null
         return <tr key={row.label}><th>{row.label}</th>{values.map((value, index) =>

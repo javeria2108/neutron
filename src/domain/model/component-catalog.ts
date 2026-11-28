@@ -10,7 +10,7 @@ export const componentCatalog = [
   entry('Gateway', 'request-response', 'Entry point for simulated traffic. Calls each configured dependency in sequence.', ['API gateway', 'ingress']),
   entry('Service', 'request-response', 'Processes requests with bounded concurrency and waits for downstream calls.', ['application server', 'microservice']),
   entry('Database', 'request-response', 'Models storage call latency, capacity and failure. Reads and writes share one behavior.', ['PostgreSQL', 'SQL database']),
-  entry('Cache', 'request-response', 'Models the cost of a cache call. Hit, miss and expiry behavior still needs a model.', ['Redis', 'Memcached']),
+  entry('Cache', 'request-response', 'Serves hits locally and forwards misses to connected dependencies using a configured hit probability.', ['Redis', 'Memcached']),
   entry('External API', 'request-response', 'Models latency, saturation and failure at a remote provider.', ['third-party API', 'payment provider']),
   entry('Message Queue', 'background', 'Buffers published jobs until a consumer acknowledges them. Unacknowledged work can be redelivered.', ['SQS', 'job queue']),
   entry('Worker', 'background', 'Consumes queued jobs independently of the original request.', ['background worker', 'consumer']),

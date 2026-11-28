@@ -9,6 +9,7 @@ export interface ServiceNode {
   maxConcurrent: number
   queueCapacity: number
   baseFailureRate: number
+  cacheHitRate?: number
 }
 
 export interface Dependency {
@@ -35,7 +36,10 @@ export interface Scenario {
 }
 
 export function newService(id: string, name: string, kind: ServiceKind): ServiceNode {
-  return { id, name, kind, processingLatencyMs: 10, maxConcurrent: 8, queueCapacity: 16, baseFailureRate: 0 }
+  return {
+    id, name, kind, processingLatencyMs: 10, maxConcurrent: 8, queueCapacity: 16, baseFailureRate: 0,
+    ...(kind === 'Cache' ? { cacheHitRate: 0.8 } : {}),
+  }
 }
 
 export function newDependency(source: string, target: string): Dependency {
