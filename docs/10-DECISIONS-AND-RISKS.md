@@ -73,6 +73,8 @@ Generation uses Gemini 4 Hydrogen and the full diagram catalog. The preview offe
 
 The application resolves service names, IDs, and dependency endpoints against the active canvas draft. Other workflows remain separate drafts. The model receives settings for one resolved target and its output must pass the existing command validator. Plain named breaker toggles use the same preview and approval flow with deterministic defaults.
 
+Edit responses can omit the already resolved target ID. The application attaches it before command validation. If a response supplies an ID, it must still match the resolved target.
+
 ## ADR-016: Matched outage and repair experiments
 
 Named outage prompts default to simulation time zero and can specify a start time. Repair removes the named service's scheduled outages. The comparison changes only that service's outage schedule, preserving the workload, seed, graph settings, and other outages. Breaker mitigation continues to use the original comparison flow.

@@ -2,7 +2,19 @@ import { expect, test } from "vitest";
 import { checkoutScenario } from "../domain/model/checkout";
 import { newDependency, newService } from "../domain/model/scenario";
 import { getEditTarget, resolveEditTarget } from "./edit-target";
-import { previewEdit } from "./scenario-edits";
+import { previewEdit, readEditResponse } from "./scenario-edits";
+
+test("binds a compact local response to the resolved target and validates the command", () => {
+  const scenario = checkoutScenario();
+  const target = resolveEditTarget(scenario, "Set latency to 750 ms on Orders");
+  const response = readEditResponse('```json\n{"kind":"setNodeLatency","latencyMs":750}\n```', target);
+  expect(previewEdit(scenario, target.id, response).after).toBe("750 ms");
+  expect(() => readEditResponse("Here is your edit", target)).toThrow("did not return a JSON edit");
+  const wrongTarget = readEditResponse('{"kind":"setNodeLatency","nodeId":"gateway","latencyMs":750}', target);
+  expect(() => previewEdit(scenario, target.id, wrongTarget)).toThrow("selected service");
+  const wrongType = readEditResponse('{"kind":"setNodeLatency","latencyMs":"750"}', target);
+  expect(() => previewEdit(scenario, target.id, wrongType)).toThrow();
+});
 
 test("resolves a named dependency independently of selection and previews an immutable edit", () => {
   const scenario = checkoutScenario();

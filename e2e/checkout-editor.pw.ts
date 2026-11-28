@@ -1,5 +1,30 @@
 import { expect, test } from '@playwright/test'
 
+test('local edits bind the resolved target and report malformed responses', async ({ page }) => {
+  await page.addInitScript(() => {
+    let requests = 0
+    Object.defineProperty(window, 'LanguageModel', { configurable: true, value: {
+      availability: async () => 'available',
+      create: async () => ({
+        prompt: async () => ++requests === 1 ? '{"kind":"setNodeLatency","latencyMs":750}' : 'This is not JSON.',
+        destroy: () => {},
+      }),
+    } })
+  })
+  await page.goto('/')
+  await page.getByLabel('Prompt action').selectOption('edit')
+  const prompt = page.getByLabel('Architecture prompt')
+  await prompt.fill('Set latency to 750 ms on Orders')
+  const propose = page.getByRole('button', { name: 'Propose locally' })
+  await propose.click()
+  await expect(page.getByText('Orders · Orders processing latency')).toBeVisible()
+  await expect(page.getByText(/Observed source: Local/)).toBeVisible()
+  await prompt.fill('Set latency to 800 ms on Orders')
+  await propose.click()
+  await expect(page.getByText('The model did not return a JSON edit.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Apply to draft' })).toHaveCount(0)
+})
+
 test('preview a named outage and compare the repaired run after approval', async ({ page }) => {
   await page.goto('/')
   const prompt = page.getByLabel('Architecture prompt')

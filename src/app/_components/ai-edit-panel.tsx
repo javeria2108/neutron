@@ -8,7 +8,7 @@ import { requestArchitecture } from "@/application/request-architecture";
 import { isOutagePrompt, previewOutage, type OutageExperiment } from "@/application/outage-experiment";
 import { z } from "zod";
 import { detectLocalModel, requestEdit, type InferencePath } from "@/adapters/ai/firebase-feasibility";
-import { previewEdit, type EditPreview } from "@/application/scenario-edits";
+import { previewEdit, readEditResponse, type EditPreview } from "@/application/scenario-edits";
 import type { EditTarget } from "@/contracts/architecture-edit";
 import type { Scenario } from "@/domain/model/scenario";
 
@@ -84,7 +84,7 @@ export default function AiEditPanel({ scenario, target, onApply, onGenerate, onE
         }
         const result = await requestEdit(path, resolved, instruction, () => setStatus("Preparing the on-device model…"));
         setMeasurement(`Observed source: ${result.source}. Inference: ${result.elapsedMs} ms.`);
-        value = JSON.parse(result.text);
+        value = readEditResponse(result.text, resolved);
       }
       if (clarification.safeParse(value).success) {
         setStatus(`Describe one setting to change on ${name}.`);
@@ -98,8 +98,9 @@ export default function AiEditPanel({ scenario, target, onApply, onGenerate, onE
       setProposal({ original: scenario, preview, name });
       setStatus("Review the proposed change.");
     } catch (error) {
-      if (error instanceof SyntaxError || error instanceof z.ZodError) {
-        setStatus("The model returned an invalid proposal. Try a more specific request.");
+      if (error instanceof z.ZodError) {
+        const issue = error.issues[0];
+        setStatus(`Invalid proposal${issue.path.length ? " for " + issue.path.join(".") : ""}. ${issue.message}`);
       } else {
         setStatus(error instanceof Error ? error.message : "Could not generate an edit.");
       }

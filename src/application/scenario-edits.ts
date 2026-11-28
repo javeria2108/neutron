@@ -1,5 +1,23 @@
 import { z } from "zod";
 import { simulationLimits, type Dependency, type Scenario, type ServiceNode } from "../domain/model/scenario";
+import type { EditTarget } from "../contracts/architecture-edit";
+
+export function readEditResponse(text: string, target: EditTarget) {
+  const trimmed = text.trim();
+  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
+  let value: unknown;
+  try {
+    value = JSON.parse(fenced?.[1] ?? trimmed);
+  } catch {
+    throw new Error("The model did not return a JSON edit.");
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("The model must return one edit object.");
+  }
+  if ("kind" in value && value.kind === "clarify") return value;
+  const key = target.type === "service" ? "nodeId" : "edgeId";
+  return { [key]: target.id, ...value };
+}
 
 const integer = (min: number, max: number) =>
   z.coerce.number().int().min(min).max(max);
