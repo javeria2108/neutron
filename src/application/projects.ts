@@ -42,11 +42,18 @@ const project = z.strictObject({
   activeView: z.number().int().min(0).max(8),
   views: z.array(view).min(1).max(9),
   history: z.array(z.object({ role: z.enum(["user", "assistant"]), text: z.string().min(1).max(2000) })).max(60),
+  changes: z.array(z.object({
+    number: z.number().int().positive(),
+    view: z.string().min(1).max(80),
+    text: z.string().min(1).max(1000),
+  })).max(30).refine(items => items.every((item, index) => index === 0 || item.number > items[index - 1].number),
+    "Change numbers must be in increasing order.").optional(),
   updatedAt: z.iso.datetime(),
 }).refine(item => item.activeView < item.views.length, "The active view is missing.");
 
 export type Project = z.infer<typeof project>;
 export type ConversationEntry = Project["history"][number];
+export type ProjectChange = NonNullable<Project["changes"]>[number];
 
 export function readProject(text: string): Project {
   if (new TextEncoder().encode(text).length > projectSizeLimit) throw new Error("Project exceeds the 300 KB limit.");

@@ -1,5 +1,35 @@
 import { expect, test } from '@playwright/test'
 
+test('architecture overview answers describe the graph without cloud inference', async ({ page }) => {
+  await page.route(url => url.pathname.endsWith(':generateContent'), () => {
+    throw new Error('Architecture overview should use the current graph')
+  })
+  await page.goto('/studio')
+  await page.getByLabel('Question about these runs').fill('explain the current architecture in detail')
+  await page.getByRole('button', { name: 'Ask Run Chat' }).click()
+  const chat = page.getByRole('log', { name: 'Run conversation' })
+  await expect(chat.getByText('Based on project records')).toBeVisible()
+  await expect(chat.getByText(/Incoming requests start at Gateway/)).toBeVisible()
+  await expect(chat.getByText(/Orders \(Service\).*Connected to Payments, Database/)).toBeVisible()
+})
+
+test('plain-language failure questions get trace explanations without cloud inference', async ({ page }) => {
+  await page.route(url => url.pathname.endsWith(':generateContent'), () => {
+    throw new Error('Routine questions should not invoke cloud inference')
+  })
+  await page.goto('/studio')
+  await page.locator('.react-flow__node').filter({ hasText: /^Orders$/ }).click()
+  await page.getByLabel('Processing latency (ms)').fill('10000')
+  await page.getByRole('button', { name: 'Save settings' }).click()
+  await page.getByRole('button', { name: 'Run simulation' }).click()
+  await page.getByLabel('Question about these runs').fill('why all 600 requests failed?')
+  await page.getByRole('button', { name: 'Ask Run Chat' }).click()
+  const chat = page.getByRole('log', { name: 'Run conversation' })
+  await expect(chat.getByText(/600 of 600 requests did not succeed/)).toBeVisible()
+  await expect(chat.getByText(/a full queue at Orders/)).toBeVisible()
+  await expect(chat.getByText(/Gateway → Orders.*500 ms/)).toBeVisible()
+})
+
 test('a one-day database outage works with a sparse workload', async ({ page }) => {
   await page.goto('/studio')
   await page.getByText('Workload settings', { exact: true }).click()
@@ -166,6 +196,7 @@ test('follow an actual checkout from arrival through its first dependency on the
   await expect(page.locator('.replay-node')).toHaveText('Gateway')
   await page.getByRole('button', { name: 'Next step' }).click()
   await expect(page.getByText(/Gateway called Orders for checkout #1/)).toBeVisible()
+  await expect(page.locator('.replay-focus')).toContainText('Gateway → Orders')
   await expect(page.locator('.replay-node')).toHaveText('Orders')
   const next = page.getByRole('button', { name: 'Next step' })
   await expect(page.locator('.replay-hop')).toHaveText('Call')
@@ -190,6 +221,9 @@ test('inject the provider outage, inspect a failure and compare a repaired run',
   await page.goto('/studio')
   await page.getByRole('button', { name: 'Inject provider outage' }).click()
   await expect(page.getByRole('heading', { name: 'Faulted results' })).toBeVisible()
+  await page.getByRole('button', { name: 'Replay first unsuccessful request' }).click()
+  await expect(page.locator('.replay-story-warning')).toContainText('Outage encountered')
+  await expect(page.locator('.replay-focus')).toContainText('External Payment Provider')
   await page.getByRole('button', { name: 'Inspect first affected checkout' }).click()
   await expect(page.getByLabel('Checkout', { exact: true })).toHaveValue('151')
   await expect(page.locator('.replay-story')).toContainText('External Payment Provider started this call during its outage')
@@ -197,7 +231,6 @@ test('inject the provider outage, inspect a failure and compare a repaired run',
   await page.getByLabel('Enable circuit breaker').check()
   await page.getByRole('button', { name: 'Save settings' }).click()
   await page.getByRole('button', { name: 'Run simulation' }).click()
-  await expect(page.locator('.replay-focus')).toContainText('Gateway → Orders')
   await expect(page.getByRole('heading', { name: 'Mitigated results' })).toBeVisible()
   const table = page.locator('.comparison table')
   await expect(table.getByRole('row', { name: /Success rate/ }).getByRole('cell').nth(0)).toHaveText('100%')
@@ -205,6 +238,3 @@ test('inject the provider outage, inspect a failure and compare a repaired run',
   await page.getByRole('button', { name: 'Inspect recovery probe' }).click()
   await expect(page.locator('.replay-story')).toContainText('circuit from Orders to Payments closed')
 })
-  await page.getByRole('button', { name: 'Replay first unsuccessful request' }).click()
-  await expect(page.locator('.replay-story-warning')).toContainText('Outage encountered')
-  await expect(page.locator('.replay-focus')).toContainText('External Payment Provider')

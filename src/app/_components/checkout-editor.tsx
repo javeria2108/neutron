@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { ConversationEntry, Project } from "@/application/projects";
+import type { ConversationEntry, Project, ProjectChange } from "@/application/projects";
+import { summarizeDraftChange, type ProjectRun } from "@/application/project-chat";
+import { evidenceFor } from "@/application/run-evidence";
 import ProjectLibrary from "./project-library";
 import StudioLoading from "./studio-loading";
 import WorkloadSettings from "./workload-settings";
@@ -92,8 +94,23 @@ function Workbench() {
   const [chatOpen, setChatOpen] = useState(() => window.matchMedia("(min-width: 980px)").matches);
   const [runContext, setRunContext] = useState(0);
   const [history, setHistory] = useState<ConversationEntry[]>([]);
+  const [changes, setChanges] = useState<ProjectChange[]>([]);
+  const runArchive = useRef<Promise<ProjectRun | null>[]>([]);
+  const runNumber = useRef(0);
   const [projectEpoch, setProjectEpoch] = useState(0);
   const currentEpoch = useRef(0);
+  const viewName = architecture?.workflows[activeView]?.name ?? "Overview";
+  function noteChange(text: string, view = viewName) {
+    const previous = changes.at(-1)?.number ?? 0;
+    if (!text) return previous;
+    setChanges(items => [...items, { number: (items.at(-1)?.number ?? 0) + 1, view, text: text.slice(0, 1000) }].slice(-30));
+    return previous + 1;
+  }
+  function updateDraft(draft: typeof scenario) {
+    const revision = noteChange(summarizeDraftChange(scenario, draft));
+    setScenario(draft);
+    return revision;
+  }
   function addConversation(entry: ConversationEntry) {
     if (currentEpoch.current === projectEpoch) setHistory(previous => [...previous, { ...entry, text: entry.text.slice(0, 2000) }].slice(-60));
   }
@@ -121,7 +138,7 @@ function Workbench() {
     const views = [{ name: "Overview", draft: architecture?.draft ?? scenario }, ...(architecture?.workflows ?? [])];
     return {
       schemaVersion: 1, id: projectId, title: projectTitle.trim() || architecture?.title || "Checkout Under Pressure",
-      assumptions: architecture?.assumptions ?? "", activeView: activeView + 1, history, updatedAt: new Date().toISOString(),
+      assumptions: architecture?.assumptions ?? "", activeView: activeView + 1, history, changes, updatedAt: new Date().toISOString(),
       views: views.map((view, index) => {
         const state = activeView === index - 1 ? { draft: scenario, nodes } : savedViews[index - 1];
         return state ? { ...view, draft: state.draft, original: architecture ? view.draft : undefined,
@@ -135,6 +152,9 @@ function Workbench() {
     setProjectId(project.id);
     setProjectTitle(project.title);
     setHistory(project.history);
+    setChanges(project.changes ?? []);
+    runArchive.current = [];
+    runNumber.current = 0;
     setArchitecture({ title: project.title, assumptions: project.assumptions,
       draft: project.views[0].original ?? project.views[0].draft,
       workflows: project.views.slice(1).map(view => ({ name: view.name, draft: view.original ?? view.draft })) });
@@ -144,6 +164,7 @@ function Workbench() {
     showView(entries[project.activeView].draft, entries[project.activeView].nodes);
   }
   function replaceGraph(graph: ReturnType<typeof readArchitecture>, view: number) {
+    noteChange(`Approved and applied the generated design “${graph.title}”.`, graph.workflows[view]?.name ?? "Overview");
     setProjectTitle(graph.title);
     setArchitecture(graph);
     setActiveView(view);
@@ -168,6 +189,7 @@ function Workbench() {
     [result, requestId],
   );
   const current = steps[step];
+  const presentation = result && current ? replayPresentation(result, current) : undefined;
   const onGraph = runDraft === scenario ? current : undefined;
   const trail = useMemo(() => indexTrail(steps), [steps]);
   const graph = renderGraph(nodes, scenario.edges, selected, onGraph, trail, step);
@@ -189,11 +211,11 @@ function Workbench() {
     () => result?.trace.find((event) => event.kind === "outage-hit"),
     [result],
   );
-  const presentation = result && current ? replayPresentation(result, current) : undefined;
   const recovery = useMemo(
     () => result?.trace.find((event) => event.kind === "circuit-close"),
     [result],
   );
+  const requestProblem = useMemo(() => result ? firstRequestProblem(result) : undefined, [result]);
   function inspect(event: RunResult["trace"][number]) {
     if (!result) return;
     chooseRequest(event.requestId);
@@ -212,10 +234,12 @@ function Workbench() {
       setRunContext(previous => previous + 1);
       setRunLabel(completed.label);
       setResult(completed.result);
-      setScenario(draft);
+      const afterChange = updateDraft(draft);
+      const label = `Run ${++runNumber.current}`;
+      runArchive.current = [...runArchive.current.slice(-3),
+        evidenceFor(label, completed.result).then(evidence => ({ label, view: viewName, afterChange, evidence }), () => null)];
       setRunDraft(draft);
       setStep(0);
-  const requestProblem = useMemo(() => result ? firstRequestProblem(result) : undefined, [result]);
       setRequestId(1);
       setPlaying(
         !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -238,7 +262,7 @@ function Workbench() {
     if (error) return setConnectionWarning(error);
     setConnectionWarning("");
     const dependency = newDependency(source, target);
-    setScenario({ ...scenario, edges: [...scenario.edges, dependency] });
+    updateDraft({ ...scenario, edges: [...scenario.edges, dependency] });
     select(dependency.id);
     report("Dependency added.");
   }
@@ -248,7 +272,7 @@ function Workbench() {
       return report("The graph supports up to 20 services.");
     const id = crypto.randomUUID();
     const node = newService(id, kind, kind);
-    setScenario({ ...scenario, nodes: [...scenario.nodes, node] });
+    updateDraft({ ...scenario, nodes: [...scenario.nodes, node] });
     setNodes((previous) => [
       ...previous,
       {
@@ -266,7 +290,7 @@ function Workbench() {
 
   function remove() {
     if (selected === scenario.workload.rootId) return;
-    setScenario({
+    updateDraft({
       ...scenario,
       faults: scenario.faults.filter((fault) => fault.targetId !== selected),
       nodes: scenario.nodes.filter((node) => node.id !== selected),
@@ -317,7 +341,7 @@ function Workbench() {
         {history.length > 0 && <details className="project-library"><summary>Conversation history</summary>
           <ol>{history.map((entry, index) => <li key={index}><strong>{entry.role === "user" ? "You" : "Neutron"} </strong>{entry.text}</li>)}</ol>
         </details>}
-        <AiEditPanel key={projectEpoch} onConversation={addConversation} scenario={scenario} target={editTarget} onApply={setScenario} onGenerate={replaceGraph}
+        <AiEditPanel key={projectEpoch} onConversation={addConversation} scenario={scenario} target={editTarget} onApply={updateDraft} onGenerate={replaceGraph}
           onExperiment={experiment => execute(experiment.kind === "repair" ? experiment.baseline : experiment.faulted, experiment)} />
       <div className={chatOpen ? "studio-grid with-chat" : "studio-grid"}>
       <div className="workspace">
@@ -336,7 +360,7 @@ function Workbench() {
             <button aria-expanded={panel === "settings"} onClick={() => setPanel(panel === "settings" ? null : "settings")}>Inspector</button>
             </div>
           </div>
-          <WorkloadSettings scenario={scenario} update={setScenario} />
+          <WorkloadSettings scenario={scenario} update={updateDraft} />
           {architecture && <div className="architecture-views">
             {architecture.workflows.length > 0 && (
               <label>Canvas view <select value={activeView} onChange={event => switchView(Number(event.target.value))}>
@@ -464,6 +488,7 @@ function Workbench() {
                     </button>
                     <span className="replay-progress">
                       Step {step + 1} of {steps.length}
+                      <progress aria-label="Replay progress" value={step + 1} max={steps.length} />
                     </span>
                   </div>
                 </>
@@ -488,7 +513,6 @@ function Workbench() {
                     ),
               );
               if (flow && kind) {
-                      <progress aria-label="Replay progress" value={step + 1} max={steps.length} />
                 addService(
                   kind,
                   flow.screenToFlowPosition({
@@ -528,7 +552,7 @@ function Workbench() {
               <button aria-label="Close panel" onClick={() => setPanel(null)}>×</button></div>
             {panel === "catalog" ? <ComponentCatalog onAdd={addService} /> :
               <SettingsInspector scenario={scenario} selected={selected} message={message}
-                report={report} onApply={setScenario} onRemove={remove} onRename={renameNode} />}
+                report={report} onApply={updateDraft} onRemove={remove} onRename={renameNode} />}
           </div>}
           </div>
           <div className="canvas-footer"><span className="state-dot" />{result ? runLabel + " run" : "Draft"}<span className="workload-meta">{scenario.workload.arrivalRatePerSecond} req/s · {scenario.workload.durationMs / 1000} s · Seed {scenario.workload.seed}</span>
@@ -567,22 +591,23 @@ function Workbench() {
               label={runLabel}
               requestId={requestId}
               chooseRequest={chooseRequest}
-            />
-          )}
-          {result && <RunComparison series={series} />}
-        </section>
-      </div>
-      <aside id="run-chat" className="studio-chat" hidden={!chatOpen}>
-        <RunExplanation key={projectEpoch} series={series} context={runContext} onConversation={addConversation} onClose={() => setChatOpen(false)} />
-      </aside>
-      </div>
-      </div>
-    </main>
-  );
-}
               inspectProblem={requestProblem ? () => {
                 inspect(requestProblem);
                 document.getElementById("system-canvas")?.scrollIntoView({
                   block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
                 });
               } : undefined}
+            />
+          )}
+          {result && <RunComparison series={series} />}
+        </section>
+      </div>
+      <aside id="run-chat" className="studio-chat" hidden={!chatOpen}>
+        <RunExplanation key={projectEpoch} series={series} context={runContext} onConversation={addConversation} onClose={() => setChatOpen(false)}
+          projectSnapshot={snapshot} getRunHistory={() => Promise.all(runArchive.current)} runMatchesDraft={runDraft === scenario} />
+      </aside>
+      </div>
+      </div>
+    </main>
+  );
+}

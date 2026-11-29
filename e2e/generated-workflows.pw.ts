@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-async function stubCloud(page: Page, respond: () => unknown, unavailable?: (url: string) => boolean) {
+async function stubCloud(page: Page, respond: (prompt: string) => unknown, unavailable?: (url: string) => boolean) {
   await page.addInitScript(() => {
     Object.assign(window, {
       grecaptcha: {
@@ -18,7 +18,9 @@ async function stubCloud(page: Page, respond: () => unknown, unavailable?: (url:
   await page.route(url => url.pathname.endsWith(':generateContent'), route =>
     unavailable?.(route.request().url())
       ? route.fulfill({ status: 503, json: { error: { message: 'Model overloaded' } } })
-      : route.fulfill({ json: { candidates: [{ content: { role: 'model', parts: [{ text: JSON.stringify(respond()) }] }, finishReason: 'STOP' }] } }))
+      : route.fulfill({ json: { candidates: [{ content: { role: 'model', parts: [{
+          text: JSON.stringify(respond(route.request().postDataJSON()?.contents?.[0]?.parts?.[0]?.text ?? '')),
+        }] }, finishReason: 'STOP' }] } }))
 }
 
 test('approval retains the overview and every named workflow', async ({ page }) => {
@@ -328,6 +330,47 @@ test('CDN edge hits serve requests during an origin outage', async ({ page }) =>
   await expect(page.getByRole('row', { name: 'CDN misses' }).getByRole('cell').nth(1)).toHaveText('600')
 })
 
+test('project chat includes earlier conversation, applied edits, and matching historical runs', async ({ page }) => {
+  let calls = 0
+  await stubCloud(page, prompt => {
+    const context = JSON.parse(prompt.slice(prompt.lastIndexOf('\n') + 1))
+    calls++
+    expect(context.project.activeView).toBe('Overview')
+    expect(context.project.views[0].components).toContainEqual(['Orders', 'Service'])
+    if (calls === 1) return { claims: [{
+      text: 'Orders is in the checkout design.', metricKeys: [], eventIds: [], contextRefs: ['Design 1'],
+    }] }
+    expect(context.project.conversation).toEqual(expect.arrayContaining([
+      expect.objectContaining({ text: 'Orders is in the checkout design.' }),
+    ]))
+    expect(context.project.approvedChanges[0].text).toContain('processingLatencyMs: 10 → 100')
+    expect(context.runHistory).toEqual([
+      { label: 'Run 1', view: 'Overview', afterChange: 0 },
+      { label: 'Run 2', view: 'Overview', afterChange: 1 },
+    ])
+    return { claims: [{ text: 'The Orders latency change increased p95.',
+      metricKeys: ['Run 1:p95Ms', 'Run 2:p95Ms'], eventIds: [], contextRefs: ['Change 1'] }] }
+  })
+  await page.goto('/studio')
+  const question = page.getByLabel('Question about these runs')
+  const ask = page.getByRole('button', { name: 'Ask Run Chat' })
+  await question.fill('Where is Orders in this design?')
+  await ask.click()
+  const chat = page.getByRole('log', { name: 'Run conversation' })
+  await expect(chat.getByText('Orders is in the checkout design.')).toBeVisible()
+  await page.getByRole('button', { name: 'Run simulation' }).click()
+  await page.locator('.react-flow__node').filter({ hasText: /^Orders$/ }).click()
+  await page.getByLabel('Processing latency (ms)').fill('100')
+  await page.getByRole('button', { name: 'Save settings' }).click()
+  await page.getByRole('button', { name: 'Run simulation' }).click()
+  await question.fill('What did we change, and did it help?')
+  await ask.click()
+  await expect(chat.getByText('The Orders latency change increased p95.')).toBeVisible()
+  await chat.getByText('Evidence (3)', { exact: true }).click()
+  await expect(chat.getByText('Run 1:p95Ms = 50')).toBeVisible()
+  await expect(chat.getByText('Run 2:p95Ms = 140')).toBeVisible()
+})
+
 test('cloud explanations display verified citations and reject unknown evidence', async ({ page }) => {
   let invalid = false
   await stubCloud(page, () => ({ claims: [{
@@ -343,7 +386,7 @@ test('cloud explanations display verified citations and reject unknown evidence'
     await page.getByRole('button', { name: 'Run experiment' }).click()
   }
   await page.getByLabel('Question about these runs').fill('What happened in these runs?')
-  const ask = page.getByRole('button', { name: 'Ask cloud Gemini' })
+  const ask = page.getByRole('button', { name: 'Ask Run Chat' })
   await ask.click()
   await expect(page.getByText(/Observed source Cloud · gemini-3.5-flash-lite/)).toBeVisible()
   await page.getByText('Evidence (2)', { exact: true }).click()
@@ -354,7 +397,9 @@ test('cloud explanations display verified citations and reject unknown evidence'
   invalid = true
   await page.getByLabel('Question about these runs').fill('What changed after repair?')
   await ask.click()
-  await expect(page.getByText(/Cloud explanation unavailable/)).toBeVisible()
+  await expect(page.getByText('Based on the simulation trace')).toBeVisible()
+  await page.getByText('Cloud request details', { exact: true }).click()
+  await expect(page.getByText(/response did not contain valid evidence citations/)).toBeVisible()
   await expect(page.getByRole('log', { name: 'Run conversation' }).getByText('The baseline trace starts at the gateway.')).toBeVisible()
   await expect(page.getByText('Unverified narrative')).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: 'Faulted', exact: true })).toBeVisible()

@@ -136,3 +136,11 @@ Outages may end after workload arrivals stop. The workload and outage end are bo
 ## ADR-030: Evidence-checked cloud explanation fallback
 
 Run Chat requests Gemini 3.8 Flash first and retries with Gemini 3.5 Flash-Lite for model availability, request, or citation failures. Each answer must pass the same evidence validation. Shared authorization and configuration failures surface directly. Measured outcomes remain available in the chat.
+
+## ADR-031: Trace-first answers for routine failure questions
+
+Run Chat answers routine failure questions from completed snapshots. The application groups observed failure events by component or edge using matching unsuccessful request outcomes. Cloud prompts receive the same bounded groups and representative event IDs. If cloud inference fails, Run Chat shows the measured explanation with cloud diagnostics available on demand.
+
+## ADR-032: Project context in Run Chat
+
+Cloud questions include workflow topology, active draft settings, selected conversation history, applied changes, and sampled evidence from the current comparison and recent completed runs. Applied changes persist with the project. Historical evidence stays in the session and carries the view and change number from execution. Project citations resolve only against the supplied context. Measured claims cite run metrics or trace events.
