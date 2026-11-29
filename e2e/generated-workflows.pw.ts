@@ -1,27 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-async function stubCloud(page: Page, respond: (prompt: string) => unknown, unavailable?: (url: string) => boolean) {
-  await page.addInitScript(() => {
-    Object.assign(window, {
-      grecaptcha: {
-        enterprise: {
-          ready: (callback: () => void) => callback(),
-          render: () => 0,
-          execute: async () => 'test-recaptcha-token',
-        },
-      },
-    })
-  })
-  await page.route(url => url.pathname.endsWith(':exchangeRecaptchaEnterpriseToken'), route => route.fulfill({
-    json: { token: 'test-app-check-token', ttl: '3600s' },
-  }))
-  await page.route(url => url.pathname.endsWith(':generateContent'), route =>
-    unavailable?.(route.request().url())
-      ? route.fulfill({ status: 503, json: { error: { message: 'Model overloaded' } } })
-      : route.fulfill({ json: { candidates: [{ content: { role: 'model', parts: [{
-          text: JSON.stringify(respond(route.request().postDataJSON()?.contents?.[0]?.parts?.[0]?.text ?? '')),
-        }] }, finishReason: 'STOP' }] } }))
-}
+import { stubCloud } from './stub-cloud'
 
 test('approval retains the overview and every named workflow', async ({ page }) => {
   const feed = { source: 'gateway', target: 'feed' }
@@ -336,10 +315,8 @@ test('project chat includes earlier conversation, applied edits, and matching hi
     const context = JSON.parse(prompt.slice(prompt.lastIndexOf('\n') + 1))
     calls++
     expect(context.project.activeView).toBe('Overview')
-    expect(context.project.views[0].components).toContainEqual(['Orders', 'Service'])
-    if (calls === 1) return { claims: [{
-      text: 'Orders is in the checkout design.', metricKeys: [], eventIds: [], contextRefs: ['Design 1'],
-    }] }
+    expect(context.project.views[0].components).toContainEqual(expect.objectContaining({ name: 'Orders', kind: 'Service' }))
+    if (calls === 1) return 'Orders is in the checkout design.'
     expect(context.project.conversation).toEqual(expect.arrayContaining([
       expect.objectContaining({ text: 'Orders is in the checkout design.' }),
     ]))
@@ -348,8 +325,11 @@ test('project chat includes earlier conversation, applied edits, and matching hi
       { label: 'Run 1', view: 'Overview', afterChange: 0 },
       { label: 'Run 2', view: 'Overview', afterChange: 1 },
     ])
-    return { claims: [{ text: 'The Orders latency change increased p95.',
-      metricKeys: ['Run 1:p95Ms', 'Run 2:p95Ms'], eventIds: [], contextRefs: ['Change 1'] }] }
+    expect(context.evidence.map((run: { metrics: unknown[] }) => run.metrics)).toEqual(expect.arrayContaining([
+      expect.arrayContaining([expect.objectContaining({ ref: 'Run 1:p95Ms', value: 50 })]),
+      expect.arrayContaining([expect.objectContaining({ ref: 'Run 2:p95Ms', value: 140 })]),
+    ]))
+    return 'The Orders latency change increased p95.'
   })
   await page.goto('/studio')
   const question = page.getByLabel('Question about these runs')
@@ -366,41 +346,52 @@ test('project chat includes earlier conversation, applied edits, and matching hi
   await question.fill('What did we change, and did it help?')
   await ask.click()
   await expect(chat.getByText('The Orders latency change increased p95.')).toBeVisible()
-  await chat.getByText('Evidence (3)', { exact: true }).click()
-  await expect(chat.getByText('Run 1:p95Ms = 50')).toBeVisible()
-  await expect(chat.getByText('Run 2:p95Ms = 140')).toBeVisible()
+  await expect(chat.getByText(/^Evidence/)).toHaveCount(0)
 })
 
-test('cloud explanations display verified citations and reject unknown evidence', async ({ page }) => {
-  let invalid = false
-  await stubCloud(page, () => ({ claims: [{
-    text: invalid ? 'Unverified narrative' : 'The baseline trace starts at the gateway.',
-    metricKeys: ['Baseline:success'],
-    eventIds: [invalid ? 'Baseline:999999' : 'Baseline:1'],
-  }] }), url => url.includes('gemini-3.8-flash'))
-  await page.goto('/studio')
-  const prompt = page.getByLabel('Architecture prompt')
-  for (const instruction of ['Take Orders down for 10 seconds', 'Repair Orders']) {
-    await prompt.fill(instruction)
-    await page.getByRole('button', { name: 'Preview experiment' }).click()
-    await page.getByRole('button', { name: 'Run experiment' }).click()
+test('Run Chat answers the cache-removal question before any runs', async ({ page }) => {
+  const graph = {
+    title: 'Media platform', assumptions: 'Feed reads go through the cache.',
+    nodes: [
+      { id: 'gateway', name: 'Gateway', kind: 'Gateway' },
+      { id: 'feed', name: 'Feed Service', kind: 'Service' },
+      { id: 'cache', name: 'Feed Cache', kind: 'Cache' },
+      { id: 'replica', name: 'Media Read Replica', kind: 'Read Replica' },
+      { id: 'primary', name: 'Media Primary Database', kind: 'Database' },
+    ],
+    edges: [
+      { source: 'gateway', target: 'feed' }, { source: 'feed', target: 'cache' },
+      { source: 'cache', target: 'replica' }, { source: 'replica', target: 'primary' },
+    ],
+    workflows: [],
   }
-  await page.getByLabel('Question about these runs').fill('What happened in these runs?')
-  const ask = page.getByRole('button', { name: 'Ask Run Chat' })
-  await ask.click()
-  await expect(page.getByText(/Observed source Cloud · gemini-3.5-flash-lite/)).toBeVisible()
-  await page.getByText('Evidence (2)', { exact: true }).click()
-  await expect(page.getByText('Baseline:success = 600')).toBeVisible()
-  await expect(page.getByText(/Baseline:1 · .* · arrival · gateway/)).toBeVisible()
-  await expect(page.getByText('Faulted finished 500 of 600 requests successfully (83.3%).')).toBeVisible()
-  await expect(page.getByText('Repaired finished 600 of 600 requests successfully (100.0%).')).toBeVisible()
-  invalid = true
-  await page.getByLabel('Question about these runs').fill('What changed after repair?')
-  await ask.click()
-  await expect(page.getByText('Based on the simulation trace')).toBeVisible()
-  await page.getByText('Cloud request details', { exact: true }).click()
-  await expect(page.getByText(/response did not contain valid evidence citations/)).toBeVisible()
-  await expect(page.getByRole('log', { name: 'Run conversation' }).getByText('The baseline trace starts at the gateway.')).toBeVisible()
-  await expect(page.getByText('Unverified narrative')).toHaveCount(0)
-  await expect(page.getByRole('columnheader', { name: 'Faulted', exact: true })).toBeVisible()
+  let offline = false
+  await stubCloud(page, prompt => {
+    if (!prompt.startsWith("You are Neutron")) return graph
+    const context = JSON.parse(prompt.slice(prompt.lastIndexOf('\n') + 1))
+    expect(context.evidence).toEqual([])
+    expect(context.project.views[0].connections).toEqual(expect.arrayContaining([
+      expect.objectContaining({ sourceName: 'Feed Service', targetName: 'Feed Cache' }),
+      expect.objectContaining({ sourceName: 'Feed Cache', targetName: 'Media Read Replica' }),
+    ]))
+    expect(context.project.views[0].components).toContainEqual(expect.objectContaining({ name: 'Feed Cache', cacheHitRate: 0.8 }))
+    expect(prompt).toContain('reason from the actual components and connections even when no simulation exists')
+    return 'If you reconnect Feed Service directly to Media Read Replica, reads that used to hit Feed Cache will reach the replica. Expect more replica traffic.'
+  }, url => offline || url.includes('gemini-3.8-flash'))
+  await page.goto('/studio')
+  await page.getByLabel('Architecture prompt').fill('Design a media platform')
+  await page.getByRole('button', { name: /^Generate/ }).click()
+  await page.getByRole('button', { name: 'Replace canvas' }).click()
+  const ask = async () => {
+    await page.getByLabel('Question about these runs').fill('What will happen if I remove the cache between Feed Service and Media Read Replica?')
+    await page.getByRole('button', { name: 'Ask Run Chat' }).click()
+  }
+  const chat = page.getByRole('log', { name: 'Run conversation' })
+  await ask()
+  await expect(chat.getByText(/gemini-3.5-flash-lite/)).toBeVisible()
+  await expect(chat.getByText(/Expect more replica traffic/)).toBeVisible()
+  offline = true
+  await ask()
+  await expect(chat.getByText(/Deleting the cache without reconnecting its neighbors breaks that path/)).toBeVisible()
+  await expect(chat.getByText(/^Evidence/)).toHaveCount(0)
 })

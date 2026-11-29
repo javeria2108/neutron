@@ -3,7 +3,7 @@ import { checkoutScenario } from "../domain/model/checkout";
 import { newDependency, newService } from "../domain/model/scenario";
 import { compareOutage } from "./compare-scenario";
 import { previewOutage } from "./outage-experiment";
-import { buildRunEvidence, readRunExplanation, summarizeComparison } from "./run-evidence";
+import { buildRunEvidence, summarizeComparison } from "./run-evidence";
 
 test("grounds a worker-outage explanation in sampled events and measured metrics", async () => {
   const checkout = checkoutScenario();
@@ -19,14 +19,10 @@ test("grounds a worker-outage explanation in sampled events and measured metrics
   expect(await buildRunEvidence(series)).toEqual(evidence);
   expect(evidence[0].scenarioHash).not.toBe(evidence[1].scenarioHash);
   const finished = evidence[1].events.find(event => event.kind === "job-finished")!;
-  const claim = {
-    text: "Both uploads succeeded while pending thumbnail deliveries accumulated.",
-    metricKeys: ["Faulted:success", "Faulted:jobsCompleted", "Faulted:peakBacklog"],
-    eventIds: [finished.ref],
-  };
-  const explanation = readRunExplanation({ claims: [claim] }, evidence);
-  expect(explanation[0].metrics.map(metric => metric.value)).toEqual([2, 2, 2]);
-  expect(explanation[0].events[0]).toMatchObject({ kind: "job-finished", outcome: "success", nodeId: "jobs" });
+  expect(evidence[1].metrics.filter(metric =>
+    ["Faulted:success", "Faulted:jobsCompleted", "Faulted:peakBacklog"].includes(metric.ref)
+  ).map(metric => metric.value)).toEqual([2, 2, 2]);
+  expect(finished).toMatchObject({ kind: "job-finished", outcome: "success", nodeId: "jobs" });
   expect(finished.timeMs).toBeGreaterThan(180);
   const repaired = previewOutage(experiment.faulted, "Repair thumbnail worker").experiment;
   expect(summarizeComparison(compareOutage(repaired, series).series)).toEqual([
@@ -35,8 +31,4 @@ test("grounds a worker-outage explanation in sampled events and measured metrics
     expect.stringContaining("Repaired finished 2 of 2 requests successfully (100.0%)"),
   ]);
 
-  const unsampled = series.Faulted!.trace.find(event => !evidence[1].events.some(sample => sample.id === event.id))!;
-  expect(() => readRunExplanation({ claims: [{ ...claim, eventIds: [`Faulted:${unsampled.id}`] }] }, evidence)).toThrow("outside the evidence sample");
-  expect(() => readRunExplanation({ claims: [{ ...claim, metricKeys: ["Faulted:invented"] }] }, evidence)).toThrow("unknown metric");
-  expect(() => readRunExplanation({ claims: [{ ...claim, metricKeys: [], eventIds: [] }] }, evidence)).toThrow();
 });

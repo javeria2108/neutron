@@ -3,18 +3,17 @@
 import { useEffect, useRef, useState } from "react";
 import { explainRun } from "@/adapters/ai/explain-run";
 import type { RunSeries } from "@/application/compare-scenario";
-import { buildRunEvidence, explainMeasuredRun, isRoutineFailureQuestion, type readRunExplanation, summarizeComparison } from "@/application/run-evidence";
+import { buildRunEvidence, explainMeasuredRun, isRoutineFailureQuestion } from "@/application/run-evidence";
 import type { ConversationEntry, Project } from "@/application/projects";
-import { buildProjectChatContext, explainProjectDesign, isArchitectureOverviewQuestion, type ProjectRun } from "@/application/project-chat";
+import { buildProjectChatContext, explainProjectDesign, type ProjectRun } from "@/application/project-chat";
 
 type Response = {
   context: number;
-  comparison: string[];
   question: string;
   status: "waiting" | "ready";
   issue?: string;
   answer?: {
-    claims: ReturnType<typeof readRunExplanation>;
+    text: string;
     source: string;
     elapsedMs?: number;
     model?: string;
@@ -40,47 +39,33 @@ export default function RunExplanation({ series, context, onConversation, onClos
     const snapshot = projectSnapshot();
     const project = buildProjectChatContext(snapshot, prompt, runMatchesDraft);
     onConversation({ role: "user", text: prompt });
-    const turn: Response = { context, comparison: summarizeComparison(series), question: prompt, status: "waiting" };
+    const turn: Response = { context, question: prompt, status: "waiting" };
     setTurns(previous => [...previous.slice(-19), turn]);
     setQuestion("");
     function complete(answer: NonNullable<Response["answer"]>, issue?: string) {
-      onConversation({ role: "assistant", text: answer.claims.map(claim => claim.text).join("\n") });
+      onConversation({ role: "assistant", text: answer.text });
       setTurns(previous => previous.map(item => item === turn ? { ...turn, status: "ready", answer, issue } : item));
-    }
-    if (isArchitectureOverviewQuestion(prompt)) {
-      complete({ source: "Project records", claims: explainProjectDesign(snapshot, prompt) });
-      return;
-    }
-    const otherViewNamed = project.views.some(view => !view.active && view.name !== "Overview" &&
-      prompt.toLowerCase().includes(view.name.toLowerCase()));
-    if (hasRun && !otherViewNamed && isRoutineFailureQuestion(prompt)) {
-      complete({ source: "Simulation trace", claims: explainMeasuredRun(prompt, series) });
-      return;
     }
     try {
       const [currentEvidence, archived] = await Promise.all([buildRunEvidence(series), getRunHistory()]);
       const history = archived.filter(entry => entry !== null);
       const result = await explainRun(prompt, [...currentEvidence, ...history.map(entry => entry.evidence)], project,
         history.map(({ label, view, afterChange }) => ({ label, view, afterChange })));
-      const { claims, source, elapsedMs, model } = result;
-      complete({ claims, source, elapsedMs, model });
+      complete(result);
     } catch (error) {
-      const active = project.views.find(view => view.active)!;
-      const change = project.approvedChanges.at(-1);
-      const claims = hasRun ? explainMeasuredRun(prompt, series) : [{
-        text: `${active.name} contains ${active.components.length} components and ${active.connections.length} connections.`,
-        context: [{ ref: active.ref, text: active.name }], metrics: [], events: [],
-      }, ...(change ? [{
-        text: `Latest applied change in ${change.view}: ${change.text}`,
-        context: [{ ref: change.ref, text: change.view }], metrics: [], events: [],
-      }] : [])];
-      complete({ source: hasRun ? "Simulation trace" : "Project records", claims },
+      const design = explainProjectDesign(snapshot, prompt);
+      const measured = !design && hasRun && isRoutineFailureQuestion(prompt);
+      const answer = design || (measured ? explainMeasuredRun(prompt, series).join("\n\n") : "");
+      complete({
+        source: measured ? "Simulation trace" : design ? "Project records" : "Unavailable",
+        text: answer || "I couldn’t get a reply from Gemini. Try sending your question again.",
+      },
         error instanceof Error ? error.message : "Cloud request failed.");
     }
   }
 
   return <section className="run-explanation" aria-label="Explain runs">
-    <header className="chat-heading"><div><h2>Run chat</h2><p>Project designs, changes, and run evidence</p></div>
+    <header className="chat-heading"><div><h2>Run chat</h2><p>Your architecture, edits, and simulation results</p></div>
       <button type="button" aria-label="Close run chat" onClick={onClose}>×</button></header>
     <div ref={thread} className="chat-thread" role="log" aria-label="Run conversation">
       {!turns.length && <div className="chat-empty"><strong>Ask about this project</strong>
@@ -95,24 +80,9 @@ export default function RunExplanation({ series, context, onConversation, onClos
       {turn.answer && <>
         <p className="chat-source">{turn.answer.model
           ? `Observed source ${turn.answer.source} · ${turn.answer.model} · ${turn.answer.elapsedMs} ms`
-          : turn.answer.source === "Project records" ? "Based on project records" : "Based on the simulation trace"}</p>
-        <ul className="chat-claims">{turn.answer.claims.map((claim, index) => <li key={index}>
-          <p>{claim.text}</p>
-          <details><summary>Evidence ({claim.metrics.length + claim.events.length + claim.context.length})</summary>
-          <ul>
-            {claim.context.map(item => <li key={item.ref}>{item.ref} · {item.text}</li>)}
-            {claim.metrics.map(metric => <li key={metric.ref}>{metric.ref} = {metric.value ?? "n/a"}</li>)}
-            {claim.events.map(event => <li key={event.ref}>{event.ref} · {event.timeMs} ms · {event.kind} · {event.nodeId}
-              {(event.routeTargetId || event.streamConsumerId) && ` → ${event.routeTargetId ?? event.streamConsumerId}`}
-              {event.replicaVersion !== undefined && ` · replica v${event.replicaVersion} / primary v${event.primaryVersion}`}
-              {event.shardKey !== undefined && ` · key ${event.shardKey}`}
-              {event.streamOffset !== undefined && ` · offset ${event.streamOffset}`}{event.outcome ? ` · ${event.outcome}` : ""}</li>)}
-          </ul>
-          </details>
-        </li>)}</ul>
+          : turn.answer.source === "Project records" ? "Based on project records" : turn.answer.source === "Simulation trace" ? "Based on the simulation trace" : "Run chat"}</p>
+        <p className="chat-reply">{turn.answer.text}</p>
       </>}
-      {turn.status !== "waiting" && turn.comparison.length > 0 && <details open><summary>Measured outcomes</summary>
-        <ul>{turn.comparison.map(line => <li key={line}>{line}</li>)}</ul></details>}
       {turn.issue && <details><summary>Cloud request details</summary><p className="chat-source">{turn.issue}</p></details>}
       </div>
       </article>)}
@@ -122,6 +92,6 @@ export default function RunExplanation({ series, context, onConversation, onClos
         onChange={event => setQuestion(event.target.value)} />
       <button className="primary-action" disabled={!question.trim() || waiting}>Ask Run Chat</button>
     </form>
-    <small>Some questions send your design, recent chat, approved changes, and selected run evidence to Gemini.</small>
+    <small>Shares your design, recent chat, applied changes, and selected run data with Gemini.</small>
   </section>;
 }

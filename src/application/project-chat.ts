@@ -38,78 +38,72 @@ export function buildProjectChatContext(project: Project, question: string, runM
   const terms = new Set(question.toLowerCase().match(/[\p{L}\p{N}]+/gu)?.filter(word => word.length >= 4) ?? []);
   const relevance = (text: string) => (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
     .reduce((count, word) => count + Number(terms.has(word)), 0);
-  const history = project.history.map((entry, index) => ({ ...entry, ref: `Chat ${index + 1}`, index }));
+  const history = project.history.map((entry, index) => ({ ...entry, index }));
   const earlier = history.slice(0, -8).filter(item => relevance(item.text) > 0)
     .sort((a, b) => relevance(b.text) - relevance(a.text) || b.index - a.index).slice(0, 4);
   const conversation = [...earlier, ...history.slice(-8)].sort((a, b) => a.index - b.index)
-    .map(item => ({ ref: item.ref, role: item.role, text: item.text.slice(0, 700) }));
+    .map(item => ({ role: item.role, text: item.text.slice(0, 700) }));
   const approvedChanges = (project.changes ?? []).slice(-16)
-    .map(change => ({ ...change, ref: `Change ${change.number}`, text: change.text.slice(0, 650) }));
+    .map(change => ({ ...change, text: change.text.slice(0, 650) }));
   const active = project.views[project.activeView];
   const views = project.views.map(({ name, draft }, index) => {
-    const indexes = new Map(draft.nodes.map((node, position) => [node.id, position]));
+    const names = new Map(draft.nodes.map(node => [node.id, node.name]));
     return {
-      ref: `Design ${index + 1}`, name, active: index === project.activeView,
-      components: draft.nodes.map(node => [node.name, node.kind]),
-      connections: draft.edges.map(edge => [indexes.get(edge.source), indexes.get(edge.target)]),
+      name, active: index === project.activeView,
+      components: draft.nodes,
+      connections: draft.edges.map(edge => ({
+        ...edge, sourceName: names.get(edge.source), targetName: names.get(edge.target),
+      })),
+      workload: { ...draft.workload, entryPoint: names.get(draft.workload.rootId) },
+      faults: draft.faults.map(fault => ({ ...fault, targetName: names.get(fault.targetId) })),
     };
   });
-  const omit = (value: object, fields: string[]) =>
-    Object.fromEntries(Object.entries(value).filter(([key]) => !fields.includes(key)));
-  const details = {
-    components: active.draft.nodes.map(node => omit(node, ["id", "name", "kind"])),
-    connections: active.draft.edges.map(edge => omit(edge, ["id", "source", "target"])),
-    workload: { ...active.draft.workload, rootId: active.draft.nodes.findIndex(node => node.id === active.draft.workload.rootId) },
-    faults: active.draft.faults.slice(0, 12).map(fault => ({
-      ...fault, targetId: active.draft.nodes.findIndex(node => node.id === fault.targetId),
-    })),
-  };
   return { title: project.title, assumptions: project.assumptions, activeView: active.name, runMatchesDraft,
-    views, activeSettings: details, approvedChanges, conversation };
+    views, approvedChanges, conversation };
 }
 
 export type ProjectChatContext = ReturnType<typeof buildProjectChatContext>;
 
-export function isArchitectureOverviewQuestion(question: string) {
-  return /\b(explain|describe|summari[sz]e|overview|walk (?:me|us) through|how does)\b/i.test(question) &&
-    /\b(architecture|design|topology|system|workflow|graph)\b/i.test(question) &&
-    !/\b(compare|difference|changed?|earlier|previous|before|after|recommend|improve|failed|failure|outage|debug)\b/i.test(question);
-}
-
 export function explainProjectDesign(project: Project, question: string) {
-  const text = question.toLowerCase();
-  const named = project.views.map((view, index) => ({ view, index }))
-    .filter(({ view }) => view.name !== "Overview" && text.includes(view.name.toLowerCase()))
-    .sort((a, b) => b.view.name.length - a.view.name.length)[0];
-  const index = named?.index ?? (/\boverview\b/i.test(question) ? 0 : project.activeView);
-  const { name, draft } = project.views[index];
-  const detailed = /\b(detail\w*|settings|configuration)\b/i.test(question);
+  const query = question.toLowerCase();
+  const view = project.views.filter(view => view.name.toLowerCase() !== "overview" && query.includes(view.name.toLowerCase()))
+    .sort((a, b) => b.name.length - a.name.length)[0] ??
+    (query.includes("overview") ? project.views[0] : project.views[project.activeView]);
+  const { draft } = view;
   const nodes = new Map(draft.nodes.map(node => [node.id, node]));
   const root = nodes.get(draft.workload.rootId);
-  const citation = [{ ref: `Design ${index + 1}`, text: name }];
-  const claims = [{
-    text: `${project.title} · ${name} has ${draft.nodes.length} components and ${draft.edges.length} connections.` +
-      (root ? ` Incoming requests start at ${root.name}.` : ""),
-    context: citation, metrics: [], events: [],
-  }];
-  for (const node of [root, ...draft.nodes.filter(item => item.id !== root?.id)]) {
-    if (!node) continue;
-    const description = componentCatalog.find(item => item.kind === node.kind)?.description;
-    const links = draft.edges.filter(edge => edge.source === node.id);
-    const outgoing = links.map(edge => nodes.get(edge.target)?.name ?? edge.target);
-    const settings = detailed ? ` Local processing: ${node.processingLatencyMs} ms; concurrent slots: ${node.maxConcurrent}.` : "";
-    claims.push({
-      text: `${node.name} (${node.kind}). ${description ?? ""}` +
-        (outgoing.length ? ` Connected to ${outgoing.join(", ")}.` : "") +
-        settings +
-        (node.id !== root?.id && !draft.edges.some(edge => edge.target === node.id) ? " No incoming connection in this view." : ""),
-      context: citation, metrics: [], events: [],
-    });
+  const neighbors = (id: string, direction: "source" | "target") =>
+    draft.edges.filter(edge => edge[direction] === id)
+      .flatMap(edge => nodes.get(direction === "source" ? edge.target : edge.source) ?? []);
+  if (/\b(cache|caching)\b/i.test(question) && /\b(remove|bypass|skip|drop|disable|delete|without)\b/i.test(question)) {
+    const caches = draft.nodes.filter(node => node.kind === "Cache");
+    const matching = caches.filter(node => query.includes(node.name.toLowerCase()) ||
+      (neighbors(node.id, "target").some(upstream => query.includes(upstream.name.toLowerCase())) &&
+        neighbors(node.id, "source").some(downstream => query.includes(downstream.name.toLowerCase()))));
+    const candidates = matching.length ? matching : caches;
+    if (candidates.length === 1) {
+      const [cache] = candidates;
+      const upstream = neighbors(cache.id, "target");
+      const downstream = neighbors(cache.id, "source");
+      if (upstream.length && downstream.length) {
+        return [
+          `In ${view.name}, ${upstream.map(node => node.name).join(", ")} uses ${cache.name} to serve hits locally. Misses continue to ${downstream.map(node => node.name).join(", ")}.`,
+          `If you delete ${cache.name} and reconnect those components directly, reads on that path will go downstream, including the reads the cache used to serve. Expect more downstream traffic and less cushioning during slowdowns.${downstream.some(node => node.kind === "Read Replica") ? " Reads can still be stale because the replica has its own replication lag." : ""}`,
+          "Deleting the cache without reconnecting its neighbors breaks that path. A before-and-after simulation can show how the bypass affects latency and failures under the same workload.",
+        ].join("\n\n");
+      }
+    }
   }
-  if (project.assumptions) claims.push({ text: `Design assumptions: ${project.assumptions}`, context: citation, metrics: [], events: [] });
-  const otherViews = project.views.filter((_, position) => position !== index);
-  if (otherViews.length) claims.push({ text: `Available views: ${otherViews.map(view => view.name).join(", ")}.`,
-    context: project.views.flatMap((view, position) => position === index ? [] : [{ ref: `Design ${position + 1}`, text: view.name }]),
-    metrics: [], events: [] });
-  return claims;
+  if (!/\b(explain|describe|summari[sz]e|overview|walk (?:me|us) through|how does)\b/i.test(question) ||
+      !/\b(architecture|design|topology|system|workflow|graph)\b/i.test(question)) return "";
+  const paths = draft.edges.map(edge => `${nodes.get(edge.source)?.name ?? edge.source} → ${nodes.get(edge.target)?.name ?? edge.target}`);
+  const roles = draft.nodes.map(node => {
+    const description = componentCatalog.find(item => item.kind === node.kind)?.description;
+    return description ? `${node.name}: ${description}` : node.name;
+  });
+  return [
+    `In ${view.name}, ${root ? `requests start at ${root.name}. ` : ""}The design has ${draft.nodes.length} components.`,
+    paths.join("\n"),
+    roles.join("\n"),
+  ].filter(Boolean).join("\n\n");
 }

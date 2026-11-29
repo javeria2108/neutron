@@ -1,22 +1,19 @@
 import { expect, test } from '@playwright/test'
+import { stubCloud } from './stub-cloud'
 
-test('architecture overview answers describe the graph without cloud inference', async ({ page }) => {
-  await page.route(url => url.pathname.endsWith(':generateContent'), () => {
-    throw new Error('Architecture overview should use the current graph')
-  })
+test('architecture overview answers describe the graph when Gemini is unavailable', async ({ page }) => {
+  await stubCloud(page, () => '', () => true)
   await page.goto('/studio')
   await page.getByLabel('Question about these runs').fill('explain the current architecture in detail')
   await page.getByRole('button', { name: 'Ask Run Chat' }).click()
   const chat = page.getByRole('log', { name: 'Run conversation' })
   await expect(chat.getByText('Based on project records')).toBeVisible()
-  await expect(chat.getByText(/Incoming requests start at Gateway/)).toBeVisible()
-  await expect(chat.getByText(/Orders \(Service\).*Connected to Payments, Database/)).toBeVisible()
+  await expect(chat.getByText(/requests start at Gateway/)).toBeVisible()
+  await expect(chat.getByText(/Orders \u2192 Payments/)).toBeVisible()
 })
 
-test('plain-language failure questions get trace explanations without cloud inference', async ({ page }) => {
-  await page.route(url => url.pathname.endsWith(':generateContent'), () => {
-    throw new Error('Routine questions should not invoke cloud inference')
-  })
+test('plain-language failure questions get trace explanations when Gemini is unavailable', async ({ page }) => {
+  await stubCloud(page, () => '', () => true)
   await page.goto('/studio')
   await page.locator('.react-flow__node').filter({ hasText: /^Orders$/ }).click()
   await page.getByLabel('Processing latency (ms)').fill('10000')

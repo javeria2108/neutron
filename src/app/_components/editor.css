@@ -130,7 +130,7 @@
 .chat-answer summary,.result-detail summary{cursor:pointer;font-weight:650}
 .chat-answer details{margin:.4rem 0}
 .chat-answer ul{padding-left:1.1rem}
-.chat-claims{display:grid;gap:.45rem}
+.chat-reply{white-space:pre-wrap;overflow-wrap:anywhere}
 .run-explanation form{display:grid;gap:.45rem;padding:.75rem .8rem .4rem}
 .run-explanation input,.project-dialog input{min-width:0;width:100%;border:1px solid #cfc8e1;border-radius:.5rem;padding:.55rem .65rem;font:inherit;color:inherit;background:white}
 .run-explanation small{padding:0 .8rem .65rem;color:var(--muted)}

@@ -144,3 +144,7 @@ Run Chat answers routine failure questions from completed snapshots. The applica
 ## ADR-032: Project context in Run Chat
 
 Cloud questions include workflow topology, active draft settings, selected conversation history, applied changes, and sampled evidence from the current comparison and recent completed runs. Applied changes persist with the project. Historical evidence stays in the session and carries the view and change number from execution. Project citations resolve only against the supplied context. Measured claims cite run metrics or trace events.
+
+## ADR-033: Conversational project answers
+
+Run Chat asks Gemini to answer in natural prose using named topology and settings for all views, applied changes, selected conversation, and relevant completed runs. Hypothetical designs can be discussed before simulation. Metrics and traces remain in the request to ground measured outcomes. This supersedes the chat citation requirement and the rules-based first response in ADR-017, ADR-030, ADR-031, and ADR-032. When cloud inference fails, supported design and trace questions use local project data.

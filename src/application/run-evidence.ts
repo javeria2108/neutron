@@ -1,7 +1,5 @@
-import { z } from "zod";
 import type { RunSeries } from "./compare-scenario";
 import type { RunResult } from "../domain/simulation/run-simulation";
-import type { ProjectChatContext } from "./project-chat";
 
 const labels = ["Baseline", "Faulted", "Mitigated", "Repaired"] as const;
 const eventKinds = new Set([
@@ -121,56 +119,19 @@ export function summarizeComparison(series: RunSeries) {
   });
 }
 
-const claimSchema = z.strictObject({
-  text: z.string().trim().min(1).max(500),
-  metricKeys: z.array(z.string()).max(8),
-  eventIds: z.array(z.string()).max(8),
-  contextRefs: z.array(z.string()).max(8).default([]),
-}).refine(claim => claim.metricKeys.length + claim.eventIds.length + claim.contextRefs.length > 0);
-
-export function readRunExplanation(value: unknown, evidence: RunEvidence, project?: ProjectChatContext) {
-  const { claims } = z.strictObject({ claims: z.array(claimSchema).min(1).max(6) }).parse(value);
-  const metrics = new Map(evidence.flatMap(run => run.metrics).map(metric => [metric.ref, metric]));
-  const events = new Map(evidence.flatMap(run => run.events).map(event => [event.ref, event]));
-  const context = new Map([
-    ...(project?.views.map(view => [view.ref, view.name] as const) ?? []),
-    ...(project?.approvedChanges.map(change => [change.ref, `${change.view} · ${change.text}`] as const) ?? []),
-    ...(project?.conversation.map(entry => [entry.ref, entry.text] as const) ?? []),
-  ]);
-  return claims.map(claim => ({
-    text: claim.text,
-    metrics: [...new Set(claim.metricKeys)].map(ref => {
-      const metric = metrics.get(ref);
-      if (!metric) throw new Error("The explanation cited an unknown metric.");
-      return metric;
-    }),
-    events: [...new Set(claim.eventIds)].map(ref => {
-      const event = events.get(ref);
-      if (!event) throw new Error("The explanation cited an event outside the evidence sample.");
-      return event;
-    }),
-    context: [...new Set(claim.contextRefs)].map(ref => {
-      const text = context.get(ref);
-      if (!text) throw new Error("The explanation cited unknown project context.");
-      return { ref, text };
-    }),
-  }));
-}
-
 export function isRoutineFailureQuestion(question: string) {
   return /\b(why|what|how)\b/i.test(question) &&
     /\b(fail\w*|reject\w*|time(?:d)?\s*out|timeouts?|queue drops?|went wrong|didn.t (?:work|succeed|go through)|no (?:requests )?succeed\w*)\b/i.test(question) &&
     !/\b(compare|versus|difference|after repair|before and after|fix|prevent|changed?|earlier|previous|first outage)\b/i.test(question);
 }
 
-export function explainMeasuredRun(question: string, series: RunSeries): ReturnType<typeof readRunExplanation> {
+export function explainMeasuredRun(question: string, series: RunSeries): string[] {
   const named = labels.find(label => series[label] && new RegExp(`\\b${label}\\b`, "i").test(question));
   const label = named ?? [...labels].reverse().find(item => series[item]);
   const run = label && series[label];
   if (!label || !run) return [];
   const { metrics, scenario } = run;
   const unsuccessful = metrics.attempted - metrics.success;
-  const metricsFor = (...keys: (keyof typeof metrics)[]) => keys.map(key => ({ ref: `${label}:${key}`, value: metrics[key] }));
   const name = (id?: string) => scenario.nodes.find(node => node.id === id)?.name ?? id;
   const outcomes = [
     metrics.timeout ? `${metrics.timeout} timed out` : "",
@@ -181,11 +142,10 @@ export function explainMeasuredRun(question: string, series: RunSeries): ReturnT
     : unsuccessful === 0 ? `All ${metrics.attempted} requests succeeded in the ${label.toLowerCase()} run.`
     : `${unsuccessful} of ${metrics.attempted} requests did not succeed in the ${label.toLowerCase()} run. ${outcomes.join("; ")}.`;
   const performance = metrics.p95Ms !== null
-    ? [{ text: `95% of successful requests finished in ${metrics.p95Ms} ms or less.`, metrics: metricsFor("p95Ms"), events: [] }] : [];
+    ? [`95% of successful requests finished in ${metrics.p95Ms} ms or less.`] : [];
   const jobs = metrics.jobsCompleted || metrics.jobsFailed || metrics.peakBacklog
-    ? [{ text: `Background delivery finished separately: ${metrics.jobsCompleted} completed, ${metrics.jobsFailed} failed, and the pending queue peaked at ${metrics.peakBacklog}.`,
-        metrics: metricsFor("jobsCompleted", "jobsFailed", "peakBacklog"), events: [] }] : [];
-  return [{ text: outcomeText, metrics: metricsFor("attempted", "success", "timeout", "rejected", "failed"), events: [], context: [] },
+    ? [`Background delivery finished separately: ${metrics.jobsCompleted} completed, ${metrics.jobsFailed} failed, and the pending queue peaked at ${metrics.peakBacklog}.`] : [];
+  return [outcomeText,
     ...requestProblems(run).map(({ count, example }) => {
       const service = name(example.nodeId);
       const edge = scenario.edges.find(item => item.source === example.callerId && item.target === example.nodeId);
@@ -196,7 +156,6 @@ export function explainMeasuredRun(question: string, series: RunSeries): ReturnT
         : `${example.kind.replaceAll("-", " ")} at ${service}`;
       const timing = example.kind === "timeout" && edge && latency !== undefined && latency > edge.timeoutMs
         ? ` ${service}'s configured processing time alone is ${latency} ms.` : "";
-      return { text: `The trace shows ${cause} in ${count} unsuccessful ${count === 1 ? "request" : "requests"}.${timing}`,
-        metrics: [], events: [{ ...example, ref: `${label}:${example.id}` }], context: [] };
-    }), ...[...performance, ...jobs].map(claim => ({ ...claim, context: [] }))];
+      return `The trace shows ${cause} in ${count} unsuccessful ${count === 1 ? "request" : "requests"}.${timing}`;
+    }), ...performance, ...jobs];
 }

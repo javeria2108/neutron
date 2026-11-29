@@ -9,7 +9,7 @@ Before full implementation, build a separate spike in a supported Chrome environ
 ## AI capabilities
 **On device:** Interpret graph-aware experiment and repair requests using relevant topology and conversation context. Resolve references and validate before applying.
 
-**P0 cloud:** Explain a bounded, deterministic evidence bundle: actual metrics, top N events, relevant node/edge configs, scenario hash. Request citations to event IDs and metrics keys. Check references before displaying. If citations invalid, show raw deterministic summary and mark AI narrative unavailable.
+**P0 cloud.** Run Chat sends the named topology and settings for all project views, recent and relevant chat, applied changes, and a bounded sample of measured run data. Gemini answers in natural prose and can reason about hypothetical edits before any simulation. It uses measured data for claims about completed runs.
 
 **Cloud generation and conversation:** Generate complete runnable graphs, answer topology questions and compare actual runs. Validate topology, show assumptions and require approval for changes. Cite verified run evidence when discussing outcomes.
 

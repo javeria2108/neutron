@@ -45,7 +45,7 @@ const schema = Schema.object({
 export async function generateStructured(
   path: InferencePath,
   prompt: string,
-  schema: ReturnType<typeof Schema.object>,
+  schema: ReturnType<typeof Schema.object> | undefined,
   onDownload: (progress: number) => void,
   cloudModel = "gemini-3.5-flash-lite",
   signal?: AbortSignal,
@@ -86,10 +86,10 @@ export async function generateStructured(
           mode: InferenceMode.ONLY_IN_CLOUD,
           inCloudParams: {
             model: cloudModel,
-            generationConfig: {
+            generationConfig: schema ? {
               responseMimeType: "application/json",
               responseSchema: schema,
-            },
+            } : undefined,
           },
         },
   );
