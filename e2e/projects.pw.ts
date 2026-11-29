@@ -3,6 +3,10 @@ import { expect, test } from "@playwright/test";
 test("guest can open the studio, save and reopen a project with conversation history", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "See what breaks before you build." })).toBeVisible();
+  await page.getByRole("link", { name: "Sign in" }).click();
+  await expect(page.getByRole("dialog", { name: "Sign in to Neutron" })).toBeVisible();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page.getByRole("link", { name: "Neutron home" }).click();
   await page.getByRole("link", { name: "Try the studio" }).click();
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("dialog", { name: "Sign in to Neutron" })).toBeVisible();

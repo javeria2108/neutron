@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ConversationEntry, Project } from "@/application/projects";
 import ProjectLibrary from "./project-library";
+import StudioLoading from "./studio-loading";
 import Link from "next/link";
 import {
   Background,
@@ -72,7 +73,7 @@ function replaySteps(run: RunResult, requestId: number) {
 const subscribeToHydration = () => () => {};
 export default function CheckoutEditor() {
   const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
-  if (!hydrated) return <main aria-label="Loading architecture studio" />;
+  if (!hydrated) return <StudioLoading />;
   return <Workbench />;
 }
 
@@ -308,7 +309,6 @@ function Workbench() {
           <div><div className="workspace-path">Workspace / Architecture</div><h1>{projectTitle.trim() || architecture?.title || "Checkout Under Pressure"}</h1></div>
           <div className="scenario-actions">
             <button aria-controls="run-chat" aria-expanded={chatOpen} onClick={() => setChatOpen(!chatOpen)}>Run chat</button>
-            <button className="run-button" onClick={() => execute(scenario)}><span aria-hidden="true">▷</span> Run simulation</button>
           </div>
         </div>
         {history.length > 0 && <details className="project-library"><summary>Conversation history</summary>
@@ -319,10 +319,16 @@ function Workbench() {
       <div className={chatOpen ? "studio-grid with-chat" : "studio-grid"}>
       <div className="workspace">
         <section aria-label="Architecture editor">
-          <div className="toolbar">
+          <div className="toolbar" id="system-canvas">
             <h2><span className="canvas-icon" aria-hidden="true">⌘</span> System canvas</h2>
             <span className="counts">{nodes.length} nodes · {scenario.edges.length} connections</span>
             <div className="tools">
+            <button className="run-button" onClick={() => {
+              execute(scenario);
+              document.getElementById("system-canvas")?.scrollIntoView({
+                block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+              });
+            }}><span aria-hidden="true">▷</span> Run simulation</button>
             <button aria-expanded={panel === "catalog"} onClick={() => setPanel(panel === "catalog" ? null : "catalog")}>＋ Components</button>
             <button aria-expanded={panel === "settings"} onClick={() => setPanel(panel === "settings" ? null : "settings")}>Inspector</button>
             </div>

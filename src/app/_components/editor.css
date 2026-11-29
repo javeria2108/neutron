@@ -95,6 +95,7 @@
 .run-summary dl{display:flex;gap:14px;flex-wrap:wrap;margin:10px 0}
 .run-summary dd{font-weight:700}.comparison summary,.run-summary summary{cursor:pointer;font-weight:600}
 .studio-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-items:start}
+#system-canvas{scroll-margin-top:12px}
 .studio-grid.with-chat{grid-template-columns:minmax(0,1fr) minmax(290px,330px)}
 .studio-chat{position:sticky;top:1rem;min-width:0}
 .run-explanation{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:15px;background:#fff;overflow:hidden;min-height:420px}

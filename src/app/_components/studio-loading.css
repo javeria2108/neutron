@@ -1,0 +1,12 @@
+body:has(.studio-loading){margin:0}
+.studio-loading{min-height:100dvh;display:grid;place-items:center;background:#100e20;color:#f3efff;font:1rem/1.5 system-ui,sans-serif;text-align:center}
+.studio-loading strong{display:block;font-size:1.5rem;margin-top:1.15rem}
+.studio-loading p{color:#c8bde9;margin:.2rem 0}
+.neutron-orbit{position:relative;width:5.5rem;height:5.5rem;margin:auto;filter:drop-shadow(0 0 14px #9470fa66)}
+.neutron-orbit i{position:absolute;inset:8% 0;border:1px solid #aa8dfa;border-radius:50%;animation:neutron-orbit 2.8s linear infinite}
+.neutron-orbit i:nth-child(2){animation-delay:-1.4s}
+.neutron-orbit i::after,.neutron-orbit b{content:"";position:absolute;width:.62rem;height:.62rem;border-radius:50%;background:#e0d2ff;box-shadow:0 0 12px #c5aaff}
+.neutron-orbit i::after{top:10%;right:11%}
+.neutron-orbit b{top:50%;left:50%;transform:translate(-50%,-50%)}
+@keyframes neutron-orbit{from{transform:rotate(0deg) scaleY(.53)}to{transform:rotate(360deg) scaleY(.53)}}
+@media(prefers-reduced-motion:reduce){.neutron-orbit i{animation:none;transform:rotate(38deg) scaleY(.53)}.neutron-orbit i:nth-child(2){transform:rotate(-38deg) scaleY(.53)}}

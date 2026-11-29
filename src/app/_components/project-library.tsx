@@ -18,9 +18,13 @@ export default function ProjectLibrary({ snapshot, open, title, rename, newProje
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [signup, setSignup] = useState(false);
-  const [tab, setTab] = useState<"projects" | "account">("projects");
+  const [tab, setTab] = useState<"projects" | "account">(() =>
+    new URLSearchParams(window.location.search).get("account") === "signin" ? "account" : "projects");
   const dialog = useRef<HTMLDialogElement>(null);
   const [ready, setReady] = useState(!projectsConfigured);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("account") === "signin") dialog.current?.showModal();
+  }, []);
   useEffect(() => {
     let live = true;
     const auth = projectAuth();

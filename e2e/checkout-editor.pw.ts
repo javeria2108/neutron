@@ -52,6 +52,7 @@ test('preview a named outage and compare the repaired run after approval', async
 test('preview a named breaker edit and preserve the completed run on approval', async ({ page }) => {
   await page.goto('/studio')
   await page.getByRole('button', { name: 'Run simulation' }).click()
+  await expect(page.locator('#system-canvas')).toBeInViewport()
   const baseline = page.getByRole('heading', { name: 'Baseline results' })
   await expect(baseline).toBeVisible()
   await page.getByLabel('Architecture prompt').fill('Enable the circuit breaker between Orders and Database')

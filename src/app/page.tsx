@@ -5,17 +5,22 @@ import './landing.css'
 export default function HomePage() {
   return <main className="landing">
     <header className="landing-nav"><Link href="/" className="landing-brand"><span aria-hidden="true" />Neutron</Link>
-      <Link href="/studio">Open studio</Link></header>
+      <nav aria-label="Neutron"><a href="#landing-capabilities">Capabilities</a>
+        <Link href="/studio?account=signin">Sign in</Link><Link className="landing-button" href="/studio">Open studio</Link></nav></header>
     <section className="landing-hero">
       <div>
-        <h1>See what breaks before you build.</h1>
+        <p className="landing-kicker"><span aria-hidden="true" /> Architecture simulation studio</p>
+        <h1>See what <em>breaks</em> before you build.</h1>
         <p>Describe a system, simulate an outage, and compare how your architecture handles it. Every run uses a fixed seed and gives you a trace to inspect.</p>
         <Link className="landing-button" href="/studio">Try the studio</Link>
         <p className="landing-note">Use the studio as a guest. Create an account to save projects across browsers.</p>
       </div>
       <figure className="landing-preview">
-        <figcaption>Example · Checkout under pressure</figcaption>
-        <div className="landing-flow" aria-label="Gateway calls Orders, which calls Database"><span>Gateway</span><i aria-hidden="true" /><span>Orders</span><i aria-hidden="true" /><span>Database</span></div>
+        <figcaption><span>Checkout under pressure</span><small>Example run</small></figcaption>
+        <div className="landing-schematic">
+          <div className="landing-flow" aria-label="Gateway calls Orders, which calls Database"><span>Gateway</span><i aria-hidden="true" /><span className="landing-fault">Orders</span><i aria-hidden="true" /><span>Database</span></div>
+          <div className="landing-command"><span aria-hidden="true">✦</span> Take Orders down for 10 seconds</div>
+        </div>
         <dl><div><dt>Baseline</dt><dd>600 / 600</dd></div><div><dt>10 s Orders outage</dt><dd>500 / 600</dd></div><div><dt>Repaired</dt><dd>600 / 600</dd></div></dl>
         <p>Successful requests under the same workload</p>
       </figure>
@@ -35,5 +40,7 @@ export default function HomePage() {
       <article><h2>Run a failure experiment</h2><p>Schedule an outage by naming a service. Compare the baseline, faulted run, and repair with matching traffic.</p></article>
       <article><h2>Inspect the evidence</h2><p>Replay requests through the graph and ask for an explanation tied to measured results and trace events.</p></article>
     </section>
+    <footer className="landing-footer"><Link href="/" className="landing-brand"><span aria-hidden="true" />Neutron</Link>
+      <Link href="/studio">Open studio</Link></footer>
   </main>
 }
