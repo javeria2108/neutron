@@ -1,7 +1,7 @@
 import { MarkerType, type Node } from "@xyflow/react";
 import type { Dependency } from "@/domain/model/scenario";
 import type { RunResult } from "@/domain/simulation/run-simulation";
-import type { indexTrail } from "./request-replay";
+import { replayFocus, type indexTrail } from "./request-replay";
 
 export function renderGraph(
   nodes: Node[],
@@ -11,19 +11,13 @@ export function renderGraph(
   trail: ReturnType<typeof indexTrail>,
   step: number,
 ) {
-  const reply =
-    onGraph?.kind === "response" || onGraph?.kind === "late-response";
-  const call = onGraph?.kind === "attempt";
-  const focusNode =
-    reply || onGraph?.kind === "timeout" || onGraph?.kind === "retry"
-      ? onGraph.callerId
-      : onGraph?.nodeId;
+  const focus = onGraph ? replayFocus(onGraph) : undefined;
   return {
     nodes: nodes.map((node) => {
       const visited =
         onGraph && (trail.nodes.get(node.id) ?? Infinity) <= step;
       const state =
-        node.id === focusNode
+        node.id === focus?.nodeId
           ? " replay-node"
           : visited
             ? " replay-visited"
@@ -41,11 +35,9 @@ export function renderGraph(
         (trail.edges.get(
           JSON.stringify([item.source, item.target]),
         ) ?? Infinity) <= step;
-      const moving =
-        (call || reply) &&
-        onGraph?.callerId === item.source &&
-        onGraph.nodeId === item.target;
-      const returning = moving && reply;
+      const edge = focus?.edge;
+      const moving = edge?.source === item.source && edge.target === item.target;
+      const returning = moving && edge.returning;
       const selectedEdge = [
         item.id,
         item.source,
@@ -70,7 +62,7 @@ export function renderGraph(
           : visited
             ? "replay-trail"
             : "",
-        label: moving ? (returning ? "Reply" : "Call") : undefined,
+        label: moving ? edge.label : undefined,
         labelStyle: { fill: "#182338", fontWeight: 700 },
         labelBgStyle: { fill: "#dba743" },
         style: {

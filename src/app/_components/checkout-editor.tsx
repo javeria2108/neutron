@@ -36,7 +36,7 @@ import { graphLayout } from "./graph-layout";
 import type { readArchitecture } from "@/application/generated-architecture";
 import type { RunResult } from "@/domain/simulation/run-simulation";
 import { SimulationError } from "@/domain/simulation/validate-run";
-import { describeStep, indexTrail } from "./request-replay";
+import { describeStep, firstRequestProblem, indexTrail, replayFocus, replayPresentation } from "./request-replay";
 import {
   compareOutage,
   compareScenario,
@@ -189,6 +189,7 @@ function Workbench() {
     () => result?.trace.find((event) => event.kind === "outage-hit"),
     [result],
   );
+  const presentation = result && current ? replayPresentation(result, current) : undefined;
   const recovery = useMemo(
     () => result?.trace.find((event) => event.kind === "circuit-close"),
     [result],
@@ -214,6 +215,7 @@ function Workbench() {
       setScenario(draft);
       setRunDraft(draft);
       setStep(0);
+  const requestProblem = useMemo(() => result ? firstRequestProblem(result) : undefined, [result]);
       setRequestId(1);
       setPlaying(
         !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -353,7 +355,7 @@ function Workbench() {
           {result && (
             <div className="replay" aria-label="Checkout replay">
               <div className="replay-heading">
-                <strong>Run complete</strong>
+                <strong className={result.metrics.success < result.metrics.attempted ? "replay-run-warning" : undefined}>Run complete</strong>
                 <span>
                   {result.metrics.success} of {result.metrics.attempted}{" "}
                   {architecture ? "requests succeeded" : "checkouts succeeded"}
@@ -389,21 +391,28 @@ function Workbench() {
                   )}
                 <a href="#baseline-results">Inspect results</a>
               </div>
-              {current && (
+              {current && presentation && (
                 <>
                   <div
-                    className="replay-story"
+                    className={`replay-story replay-story-${presentation.tone}`}
                     aria-live={advancing ? "off" : "polite"}
                   >
-                    <span>{current.timeMs} ms</span>{" "}
-                    {describeStep(result, current)}
-                    {current.kind === "attempt" && (
-                      <small>The caller is waiting for this dependency.</small>
-                    )}
+                    <div className="replay-event"><span>{presentation.label}</span><time>{current.timeMs} ms</time></div>
+                    <div className="replay-focus"><small>{onGraph ? "Look on the canvas" : "Recorded in this run"}</small>
+                      <strong>{presentation.target}</strong>
+                      {onGraph && flow && <button type="button" onClick={() => {
+                        const node = flow.getNode(replayFocus(onGraph).nodeId);
+                        if (!node) return;
+                        void flow.setCenter(node.position.x + (node.measured?.width ?? 0) / 2,
+                          node.position.y + (node.measured?.height ?? 0) / 2, {
+                            zoom: flow.getZoom(), duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 250,
+                          });
+                      }}>Center on component</button>}</div>
+                    <p>{describeStep(result, current, architecture ? "Request" : "Checkout")}</p>
                   </div>
                   <div className="replay-controls">
                     <label>
-                      Checkout{" "}
+                      {architecture ? "Request" : "Checkout"}{" "}
                       <input
                         type="number"
                         min={1}
@@ -453,7 +462,7 @@ function Workbench() {
                     >
                       Next step
                     </button>
-                    <span>
+                    <span className="replay-progress">
                       Step {step + 1} of {steps.length}
                     </span>
                   </div>
@@ -479,6 +488,7 @@ function Workbench() {
                     ),
               );
               if (flow && kind) {
+                      <progress aria-label="Replay progress" value={step + 1} max={steps.length} />
                 addService(
                   kind,
                   flow.screenToFlowPosition({
@@ -570,3 +580,9 @@ function Workbench() {
     </main>
   );
 }
+              inspectProblem={requestProblem ? () => {
+                inspect(requestProblem);
+                document.getElementById("system-canvas")?.scrollIntoView({
+                  block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+                });
+              } : undefined}

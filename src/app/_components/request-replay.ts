@@ -1,10 +1,55 @@
 import type { RunResult } from '@/domain/simulation/run-simulation'
 
-export function describeStep(run: RunResult, event: RunResult['trace'][number]) {
+type Event = RunResult['trace'][number]
+const deadlineLabels: Partial<Record<Event['kind'], string>> = {
+  timeout: 'Timeout', retry: 'Retry', 'fast-fail': 'Blocked',
+}
+
+export function replayFocus(event: Event) {
+  const reply = event.kind === 'response' || event.kind === 'late-response'
+  const deadline = deadlineLabels[event.kind]
+  const edgeLabel = event.routeTargetId ? 'Route' : event.kind === 'attempt' ? 'Call'
+    : reply ? 'Reply' : deadline
+  const edge = edgeLabel && (event.routeTargetId || event.callerId)
+    ? { source: event.routeTargetId ? event.nodeId : event.callerId!,
+        target: event.routeTargetId ?? event.nodeId, label: edgeLabel, returning: reply }
+    : undefined
+  return {
+    nodeId: event.routeTargetId ?? event.streamConsumerId ?? ((reply || deadline) ? event.callerId ?? event.nodeId : event.nodeId),
+    edge,
+  }
+}
+
+export function replayPresentation(run: RunResult, event: Event) {
+  const focus = replayFocus(event)
+  const name = (id: string) => run.scenario.nodes.find(node => node.id === id)?.name ?? id
+  const tone = event.kind === 'outage-hit' || event.kind === 'late-response' ||
+    (event.outcome && event.outcome !== 'success') ? 'warning' : event.outcome === 'success' ? 'success' : 'progress'
+  const part = focus.edge
+    ? `${name(focus.edge.returning ? focus.edge.target : focus.edge.source)} → ${name(focus.edge.returning ? focus.edge.source : focus.edge.target)}`
+    : name(focus.nodeId)
+  const labels: Partial<Record<Event['kind'], string>> = {
+    arrival: 'Request arrived', attempt: 'Dependency call', response: 'Dependency response',
+    timeout: 'Deadline exceeded', 'late-response': 'Late reply ignored', retry: 'Retry',
+    'queue-drop': 'Queue full', 'outage-hit': 'Outage encountered', 'root-finished': 'Request finished',
+  }
+  return { tone, target: part, label: labels[event.kind] ?? event.kind.replaceAll('-', ' ').replace(/^./, letter => letter.toUpperCase()) }
+}
+
+export function firstRequestProblem(run: RunResult) {
+  const failed = run.trace.find(event => event.kind === 'root-finished' && event.outcome !== 'success')
+  if (!failed) return undefined
+  return run.trace.find(event => event.requestId === failed.requestId && event.id < failed.id &&
+    (event.kind === 'timeout' || event.kind === 'queue-drop' || event.kind === 'outage-hit' ||
+      event.kind === 'rate-limited' || event.kind === 'fast-fail' || event.kind === 'pool-saturated' ||
+      event.kind === 'pool-unavailable')) ?? failed
+}
+
+export function describeStep(run: RunResult, event: Event, requestLabel = 'Checkout') {
   const name = (id?: string) => run.scenario.nodes.find(node => node.id === id)?.name ?? id
   const service = name(event.nodeId)
   const caller = name(event.callerId)
-  const request = `Checkout #${event.requestId}`
+  const request = `${requestLabel} #${event.requestId}`
   switch (event.kind) {
     case 'outage-hit': return `${service} started this call during its outage. This attempt will fail.`
     case 'fast-fail': return `${caller} rejected the call to ${service} at the circuit breaker.`

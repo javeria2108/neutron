@@ -1,11 +1,14 @@
 import { useState } from 'react'
 import type { RunResult } from '@/domain/simulation/run-simulation'
 
-export default function RunSummary({ run, label, requestId, chooseRequest }: { run: RunResult; label: string; requestId: number; chooseRequest: (id: number) => void }) {
+export default function RunSummary({ run, label, requestId, chooseRequest, inspectProblem }: {
+  run: RunResult; label: string; requestId: number; chooseRequest: (id: number) => void; inspectProblem?: () => void;
+}) {
   const [page, setPage] = useState(0)
   const { metrics, scenario } = run
   const labels = new Map(scenario.nodes.map(node => [node.id, node.name]))
   const events = run.trace.filter(event => event.requestId === requestId)
+  const unsuccessful = metrics.failed + metrics.timeout + metrics.rejected
   return <div id="baseline-results" className="run-summary" aria-label={label + ' run results'}>
     <h2>{label} results</h2>
     <p className="run-meta">Engine {run.engineVersion} · seed {scenario.workload.seed} · {scenario.workload.arrivalRatePerSecond} req/s
@@ -16,6 +19,15 @@ export default function RunSummary({ run, label, requestId, chooseRequest }: { r
       ['Failed requests', metrics.failed + metrics.timeout + metrics.rejected, 'Failures, timeouts, and rejections'],
       ['Retry attempts', metrics.retries, 'Across all dependencies'],
     ].map(([label, value, note]) => <div key={label}><dt>{label}</dt><dd>{value}</dd><dd className="result-card-note">{note}</dd></div>)}</dl>
+    {unsuccessful > 0 && <div className="result-followup">
+      <div><strong>{unsuccessful === metrics.attempted ? "No requests succeeded" : "Some requests did not complete successfully"}</strong>
+        <p>{[
+          metrics.failed > 0 ? `${metrics.failed} failed` : "",
+          metrics.timeout > 0 ? `${metrics.timeout} timed out` : "",
+          metrics.rejected > 0 ? `${metrics.rejected} were rejected` : "",
+        ].filter(Boolean).join(" · ")}</p></div>
+      {inspectProblem && <button type="button" onClick={inspectProblem}>Replay first unsuccessful request</button>}
+    </div>}
     {run.faultTimeline.length > 0 && <details className="result-detail"><summary>Outage timeline</summary>
       <ol aria-label="Outage timeline">{run.faultTimeline.map((event, index) =>
         <li key={index}>{event.timeMs} ms · {labels.get(event.targetId)} outage {event.kind === 'outage-start' ? 'started' : 'ended'}</li>)}</ol></details>}
