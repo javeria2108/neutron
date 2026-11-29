@@ -17,7 +17,7 @@ Open http://localhost:3000. Run `npm run typecheck`, `npm run lint`, `npm test`,
 
 Open **Try the studio**, then choose **Projects** in the header. Guests can save to this browser, export a versioned JSON file, or import a project. Saved projects include the design, workflow drafts, layout, and conversation history. Run traces stay in the current session.
 
-For account saves, use the same Firebase web app configuration as the AI integration. Enable the Email/Password sign-in provider, create a Cloud Firestore database, and deploy `firestore.rules` to your project with the Firebase CLI (`firebase deploy --only firestore:rules --project YOUR_PROJECT_ID`). Choose **Sign in** in the studio header to sign in or create an account, then choose **Projects** and **Save project** to add it to your account. Open the studio in another browser and sign in to verify that the project reopens.
+For account saves, use the same Firebase web app configuration as the AI integration. Enable Email/Password and Google under Authentication, add the app's hostname (including `localhost` for local testing) to Authorized domains, create a Cloud Firestore database, and deploy `firestore.rules` with the Firebase CLI (`firebase deploy --only firestore:rules --project YOUR_PROJECT_ID`). Set `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` to the web app's `authDomain` if it differs from `YOUR_PROJECT_ID.firebaseapp.com`. Use **Sign in** on the landing page or in the studio, then choose **Projects** and **Save project**. Sign in from another browser to verify that the project reopens.
 
 ## Firebase AI feasibility
 

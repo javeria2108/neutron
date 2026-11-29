@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from "firebase/auth";
+import { useEffect, useRef, useState } from "react";
+import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { listCloudProjects, projectAuth, projectsConfigured, saveCloudProject } from "@/adapters/firebase-projects";
+import AccountForm from "./account-form";
 import { listLocalProjects, saveLocalProject } from "@/adapters/local-projects";
 import { projectSizeLimit, readProject, writeProject, type Project } from "@/application/projects";
 
@@ -47,22 +48,6 @@ export default function ProjectLibrary({ snapshot, open, title, rename, newProje
     try { await action(); } catch (error) {
       setStatus(error instanceof Error ? error.message : "The project action failed.");
     } finally { setBusy(false); }
-  }
-
-  function authenticate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    void perform(async () => {
-      const auth = projectAuth();
-      if (!auth) throw new Error("Firebase Authentication is not configured.");
-      const method = signup ? createUserWithEmailAndPassword : signInWithEmailAndPassword;
-      try {
-        await method(auth, String(fields.get("email")), String(fields.get("password")));
-      } catch {
-        throw new Error(signup ? "Could not create account. Check the email and use a password of at least six characters."
-          : "Could not sign in. Check your credentials and try again.");
-      }
-    });
   }
 
   function show(section: "projects" | "account") {
@@ -129,13 +114,8 @@ export default function ProjectLibrary({ snapshot, open, title, rename, newProje
         const auth = projectAuth();
         if (auth) await signOut(auth);
       })}>Sign out</button>
-    </div> : projectsConfigured && <form className="account-form" onSubmit={authenticate} key={String(signup)}>
-      <label>Email <input name="email" type="email" autoComplete="email" required /></label>
-      <label>Password <input name="password" type="password" autoComplete={signup ? "new-password" : "current-password"} required minLength={signup ? 6 : undefined} /></label>
-      <button disabled={busy || !ready} className="primary-action" type="submit">{signup ? "Create account" : "Sign in"}</button>
-      <button disabled={busy} type="button" onClick={() => setSignup(!signup)}>{signup ? "Use existing account" : "Sign up"}</button>
-    </form>}
-    {!projectsConfigured && <p>Account sync is unavailable on this deployment. You can still save locally or export a project.</p>}
+    </div> : <AccountForm key={String(signup)} signup={signup} complete={() => dialog.current?.close()}
+      switchMode={() => setSignup(!signup)} />}
     </>}
     {status && <p className="project-status" role="status">{status}</p>}
     </dialog>

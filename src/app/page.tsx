@@ -6,7 +6,7 @@ export default function HomePage() {
   return <main className="landing">
     <header className="landing-nav"><Link href="/" className="landing-brand"><span aria-hidden="true" />Neutron</Link>
       <nav aria-label="Neutron"><a href="#landing-capabilities">Capabilities</a>
-        <Link href="/studio?account=signin">Sign in</Link><Link className="landing-button" href="/studio">Open studio</Link></nav></header>
+        <Link href="/sign-in">Sign in</Link><Link className="landing-button" href="/studio">Open studio</Link></nav></header>
     <section className="landing-hero">
       <div>
         <p className="landing-kicker"><span aria-hidden="true" /> Architecture simulation studio</p>
