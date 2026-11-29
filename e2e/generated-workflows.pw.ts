@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-async function stubCloud(page: Page, respond: () => unknown) {
+async function stubCloud(page: Page, respond: () => unknown, unavailable?: (url: string) => boolean) {
   await page.addInitScript(() => {
     Object.assign(window, {
       grecaptcha: {
@@ -15,9 +15,10 @@ async function stubCloud(page: Page, respond: () => unknown) {
   await page.route(url => url.pathname.endsWith(':exchangeRecaptchaEnterpriseToken'), route => route.fulfill({
     json: { token: 'test-app-check-token', ttl: '3600s' },
   }))
-  await page.route(url => url.pathname.endsWith(':generateContent'), route => route.fulfill({
-    json: { candidates: [{ content: { role: 'model', parts: [{ text: JSON.stringify(respond()) }] }, finishReason: 'STOP' }] },
-  }))
+  await page.route(url => url.pathname.endsWith(':generateContent'), route =>
+    unavailable?.(route.request().url())
+      ? route.fulfill({ status: 503, json: { error: { message: 'Model overloaded' } } })
+      : route.fulfill({ json: { candidates: [{ content: { role: 'model', parts: [{ text: JSON.stringify(respond()) }] }, finishReason: 'STOP' }] } }))
 }
 
 test('approval retains the overview and every named workflow', async ({ page }) => {
@@ -333,7 +334,7 @@ test('cloud explanations display verified citations and reject unknown evidence'
     text: invalid ? 'Unverified narrative' : 'The baseline trace starts at the gateway.',
     metricKeys: ['Baseline:success'],
     eventIds: [invalid ? 'Baseline:999999' : 'Baseline:1'],
-  }] }))
+  }] }), url => url.includes('gemini-3.8-flash'))
   await page.goto('/studio')
   const prompt = page.getByLabel('Architecture prompt')
   for (const instruction of ['Take Orders down for 10 seconds', 'Repair Orders']) {
@@ -344,6 +345,7 @@ test('cloud explanations display verified citations and reject unknown evidence'
   await page.getByLabel('Question about these runs').fill('What happened in these runs?')
   const ask = page.getByRole('button', { name: 'Ask cloud Gemini' })
   await ask.click()
+  await expect(page.getByText(/Observed source Cloud · gemini-3.5-flash-lite/)).toBeVisible()
   await page.getByText('Evidence (2)', { exact: true }).click()
   await expect(page.getByText('Baseline:success = 600')).toBeVisible()
   await expect(page.getByText(/Baseline:1 · .* · arrival · gateway/)).toBeVisible()

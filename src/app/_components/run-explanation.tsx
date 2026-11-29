@@ -11,10 +11,12 @@ type Response = {
   comparison: string[];
   question: string;
   status: "waiting" | "unavailable" | "ready";
+  issue?: string;
   answer?: {
     claims: ReturnType<typeof readRunExplanation>;
     source: string;
     elapsedMs: number;
+    model: string;
   };
 };
 
@@ -37,24 +39,17 @@ export default function RunExplanation({ series, context, onConversation, onClos
     const turn: Response = { context, comparison: summarizeComparison(series), question: prompt, status: "waiting" };
     setTurns(previous => [...previous.slice(-19), turn]);
     setQuestion("");
-    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const evidence = await buildRunEvidence(series);
-      const result = await Promise.race([
-        explainRun(prompt, evidence, turns.filter(item => item.context === context && item.answer).slice(-3)
-          .map(item => ({ question: item.question, answer: item.answer!.claims.map(claim => claim.text).join("\n") }))),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error("Cloud explanation timed out.")), 20000);
-        }),
-      ]);
-      const claims = readRunExplanation(JSON.parse(result.text), evidence);
+      const result = await explainRun(prompt, evidence, turns.filter(item => item.context === context && item.answer).slice(-3)
+        .map(item => ({ question: item.question, answer: item.answer!.claims.map(claim => claim.text).join("\n") })));
+      const { claims, source, elapsedMs, model } = result;
       onConversation({ role: "assistant", text: claims.map(claim => claim.text).join("\n") });
       setTurns(previous => previous.map(item => item === turn
-        ? { ...turn, status: "ready", answer: { claims, source: result.source, elapsedMs: result.elapsedMs } } : item));
-    } catch {
-      setTurns(previous => previous.map(item => item === turn ? { ...turn, status: "unavailable" } : item));
-    } finally {
-      clearTimeout(timer);
+        ? { ...turn, status: "ready", answer: { claims, source, elapsedMs, model } } : item));
+    } catch (error) {
+      setTurns(previous => previous.map(item => item === turn ? { ...turn, status: "unavailable",
+        issue: error instanceof Error ? error.message : undefined } : item));
     }
   }
 
@@ -71,9 +66,9 @@ export default function RunExplanation({ series, context, onConversation, onClos
       <div className="chat-answer">
       {(!hasRun || turn.context !== context) && <p className="chat-source">Previous run context</p>}
       {turn.status === "waiting" && <p>Waiting for cloud Gemini…</p>}
-      {turn.status === "unavailable" && <p>Cloud explanation unavailable. The run comparison and trace show the measured results.</p>}
+      {turn.status === "unavailable" && <><p>Cloud explanation unavailable</p>{turn.issue && <p className="chat-source">{turn.issue}</p>}</>}
       {turn.answer && <>
-        <p className="chat-source">Observed source {turn.answer.source} · {turn.answer.elapsedMs} ms</p>
+        <p className="chat-source">Observed source {turn.answer.source} · {turn.answer.model} · {turn.answer.elapsedMs} ms</p>
         <ul className="chat-claims">{turn.answer.claims.map((claim, index) => <li key={index}>
           <p>{claim.text}</p>
           <details><summary>Evidence ({claim.metrics.length + claim.events.length})</summary>

@@ -71,7 +71,6 @@ export async function buildRunEvidence(series: RunSeries) {
 export type RunEvidence = Awaited<ReturnType<typeof buildRunEvidence>>;
 
 export function summarizeComparison(series: RunSeries) {
-  if (!series.Faulted) return [];
   return labels.flatMap(label => {
     const metrics = series[label]?.metrics;
     if (!metrics) return [];
@@ -81,6 +80,8 @@ export function summarizeComparison(series: RunSeries) {
       return stats && (stats.jobsCompleted || stats.jobsFailed || stats.peakBacklog);
     });
     return [`${label} finished ${metrics.success} of ${metrics.attempted} requests successfully${rate}.` +
+      (metrics.timeout || metrics.rejected || metrics.queueDrops
+        ? ` ${metrics.timeout} timed out, ${metrics.rejected} were rejected, and ${metrics.queueDrops} queue drops were recorded.` : "") +
       (hasJobs ? ` Background jobs completed ${metrics.jobsCompleted}, failed ${metrics.jobsFailed}, with ${metrics.peakBacklog} peak pending deliveries.` : "")];
   });
 }

@@ -48,6 +48,7 @@ export async function generateStructured(
   schema: ReturnType<typeof Schema.object>,
   onDownload: (progress: number) => void,
   cloudModel = "gemini-3.5-flash-lite",
+  signal?: AbortSignal,
 ) {
   if (!firebaseConfigured)
     throw new Error("Add the Firebase web app configuration to .env.local.");
@@ -95,7 +96,7 @@ export async function generateStructured(
 
   if (path === "local") await model.initializeDeviceModel(onDownload);
   const started = performance.now();
-  const { response } = await model.generateContent(prompt);
+  const { response } = await model.generateContent(prompt, signal ? { signal } : undefined);
   const elapsedMs = Math.round(performance.now() - started);
 
   const source =

@@ -132,3 +132,7 @@ The versioned project document preserves original graphs, edited workflow drafts
 ## ADR-029: Independent outage duration and workload horizon
 
 Outages may end after workload arrivals stop. The workload and outage end are bounded at seven days of virtual time, with at most 10,000 workload arrivals or scheduled triggers per category and the existing engine event cap. Fractional arrival rates allow multi-day scenarios with bounded work. Service latency and edge timeouts retain their independent per-call limits.
+
+## ADR-030: Evidence-checked cloud explanation fallback
+
+Run Chat requests Gemini 3.8 Flash first and retries with Gemini 3.5 Flash-Lite for model availability, request, or citation failures. Each answer must pass the same evidence validation. Shared authorization and configuration failures surface directly. Measured outcomes remain available in the chat.
