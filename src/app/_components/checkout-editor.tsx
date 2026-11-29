@@ -324,7 +324,6 @@ function Workbench() {
           Neutron
         </Link>
         <span className="product-name">/ &nbsp; Architecture studio</span>
-        <Link className="diagnostics-link" href="/ai-feasibility">AI diagnostics</Link>
         <ProjectLibrary snapshot={snapshot} open={openProject} title={projectTitle} rename={setProjectTitle} newProject={() => {
           if (!window.confirm("Start a new project? Save the current project first if you want to keep it.")) return;
           openProject({ schemaVersion: 1, id: crypto.randomUUID(), title: "Checkout Under Pressure", assumptions: "",

@@ -30,17 +30,9 @@ const config = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
 };
 
-export const firebaseConfigured = Boolean(
+const firebaseConfigured = Boolean(
   config.apiKey && config.projectId && config.appId,
 );
-
-const schema = Schema.object({
-  properties: {
-    kind: Schema.enumString({ enum: ["setNodeLatency"] }),
-    nodeId: Schema.enumString({ enum: ["payments"] }),
-    latencyMs: Schema.integer(),
-  },
-});
 
 export async function generateStructured(
   path: InferencePath,
@@ -108,41 +100,6 @@ export async function generateStructured(
 
   return { source, elapsedMs, text: response.text() };
 }
-export async function runSample(
-  path: InferencePath,
-  latencyMs: number,
-  onDownload: (progress: number) => void,
-) {
-  const prompt =
-    `Convert this request to a setNodeLatency command. The Payments service ID is payments. ` +
-    `Set Payments latency to ${latencyMs} ms.`;
-
-  const { source, elapsedMs, text } = await generateStructured(
-    path,
-    prompt,
-    schema,
-    onDownload,
-  );
-
-  let matchesSample = false;
-  try {
-    const value: unknown = JSON.parse(text);
-    matchesSample =
-      typeof value === "object" &&
-      value !== null &&
-      Object.keys(value).length === 3 &&
-      "kind" in value &&
-      value.kind === "setNodeLatency" &&
-      "nodeId" in value &&
-      value.nodeId === "payments" &&
-      "latencyMs" in value &&
-      value.latencyMs === latencyMs;
-  } catch {
-    // Keep the source and timing visible even when the model returns invalid JSON.
-  }
-  return { source, elapsedMs, text, matchesSample, latencyMs };
-}
-
 export function requestEdit(
   path: InferencePath,
   target: EditTarget,

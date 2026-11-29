@@ -16,7 +16,6 @@
 .product-name,.masthead a,.workspace-path{color:var(--muted);font-size:13px}
 .masthead a{text-decoration:none}
 .masthead .brand{margin-left:0;color:var(--ink);font-size:21px}
-.diagnostics-link{margin-left:auto}
 .header-actions,.scenario-actions{display:flex;align-items:center;gap:.5rem}
 .masthead .account-action,.workbench .primary-action{background:#5841a2;color:white;border-color:#5841a2;font-weight:650}
 .masthead .account-action:hover,.workbench .primary-action:hover{background:#443083;color:white}
@@ -154,7 +153,7 @@
 .result-detail .trace-scroll{margin-top:.45rem}
 .trace-scroll tbody tr:nth-child(even){background:#faf9fd}
 @media(max-width:979px){.studio-grid.with-chat{grid-template-columns:minmax(0,1fr)}.studio-chat{position:static;grid-row:1}.run-explanation{min-height:0}}
-@media(max-width:600px){.diagnostics-link,.masthead .product-name{display:none}.header-actions{margin-left:auto}.scenario-actions{flex-wrap:wrap;justify-content:flex-end}}
+@media(max-width:600px){.masthead .product-name{display:none}.header-actions{margin-left:auto}.scenario-actions{flex-wrap:wrap;justify-content:flex-end}}
 .project-library{margin:.5rem 0;padding:.55rem .8rem;border:1px solid var(--line);border-radius:.55rem;background:white}
 .project-library summary{cursor:pointer;font-weight:650}
 .project-library ul,.project-library ol{padding-left:1.5rem;overflow-wrap:anywhere}
