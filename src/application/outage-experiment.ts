@@ -15,10 +15,21 @@ export function isOutagePrompt(instruction: string) {
   return /^(?:take\s+.+\s+down\b|(?:repair|restore)\s+.+)/i.test(instruction.trim());
 }
 
+const durationUnits = "milliseconds?|ms|seconds?|s|minutes?|m|hours?|h|days?|d";
+const outagePattern = new RegExp(
+  `^take\\s+(.+?)\\s+down\\s+for\\s+(\\d+(?:\\.\\d+)?)\\s*(${durationUnits})(?:\\s+starting at\\s+(\\d+(?:\\.\\d+)?)\\s*(${durationUnits}))?$`, "i",
+);
+const unitMs: Record<string, number> = { ms: 1, millisecond: 1, s: 1000, second: 1000, m: 60000, minute: 60000,
+  h: 3600000, hour: 3600000, d: 86400000, day: 86400000 };
+function milliseconds(value: string, unit: string) {
+  const key = unit.toLowerCase();
+  return Number(value) * unitMs[key === "ms" || key === "s" ? key : key.replace(/s$/, "")];
+}
+
 export function previewOutage(scenario: Scenario, instruction: string) {
   const text = instruction.trim().replace(/[.!?]$/, "");
   const repair = /^(?:repair|restore)\s+(.+)$/i.exec(text);
-  const outage = /^take\s+(.+?)\s+down\s+for\s+(\d+(?:\.\d+)?)\s*(ms|milliseconds?|s|seconds?)(?:\s+starting at\s+(\d+(?:\.\d+)?)\s*(ms|milliseconds?|s|seconds?))?$/i.exec(text);
+  const outage = outagePattern.exec(text);
   const name = repair?.[1] ?? outage?.[1];
   if (!name) throw new Error("Specify a duration, for example “Take the thumbnail worker down for 10 seconds”.");
   const targets = servicesNamed(scenario, name);
@@ -31,7 +42,6 @@ export function previewOutage(scenario: Scenario, instruction: string) {
   let faulted = scenario;
   if (outage) {
     if (existing.length) throw new Error(`${target.name} already has a scheduled outage. Repair it before scheduling another.`);
-    const milliseconds = (value: string, unit: string) => Number(value) * (unit.toLowerCase().startsWith("s") ? 1000 : 1);
     const startMs = outage[4] ? milliseconds(outage[4], outage[5]) : 0;
     const endMs = startMs + milliseconds(outage[2], outage[3]);
     const fault: Outage = { kind: "outage", targetId: target.id, startMs, endMs };

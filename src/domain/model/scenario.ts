@@ -92,6 +92,8 @@ export function connectionError(nodes: ServiceNode[], edges: Dependency[], sourc
 }
 
 export const simulationLimits = {
+  virtualTimeMs: 7 * 24 * 60 * 60 * 1000,
+  requestCount: 10000,
   processingLatencyMs: [0, 60000],
   maxConcurrent: [1, 10000],
   queueCapacity: [0, 10000],

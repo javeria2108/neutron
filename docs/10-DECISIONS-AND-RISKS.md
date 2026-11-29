@@ -128,3 +128,7 @@ Engine 1.12 measures each limiter's budget at local processing completion agains
 ## ADR-028: Local and account project libraries
 
 The versioned project document preserves original graphs, edited workflow drafts, layouts, and up to 60 conversation entries. Project imports validate structure and graph safety while allowing unfinished drafts. Guest saves use browser storage. Signed-in saves write only to the user's Firestore collection after an explicit Save. Completed run traces remain in the current session.
+
+## ADR-029: Independent outage duration and workload horizon
+
+Outages may end after workload arrivals stop. The workload and outage end are bounded at seven days of virtual time, with at most 10,000 workload arrivals or scheduled triggers per category and the existing engine event cap. Fractional arrival rates allow multi-day scenarios with bounded work. Service latency and edge timeouts retain their independent per-call limits.

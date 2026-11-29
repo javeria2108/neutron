@@ -96,6 +96,11 @@
 .run-summary dd{font-weight:700}.comparison summary,.run-summary summary{cursor:pointer;font-weight:600}
 .studio-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-items:start}
 #system-canvas{scroll-margin-top:12px}
+.workload-settings{padding:.55rem 1rem;border-bottom:1px solid var(--line);font-size:.875rem}
+.workload-settings summary{cursor:pointer;font-weight:650}
+.workload-settings form{display:flex;flex-wrap:wrap;align-items:end;gap:.6rem;margin:.6rem 0}
+.workload-settings label{display:grid;gap:.2rem}
+.workload-settings input{width:13rem;max-width:100%;border:1px solid var(--line);border-radius:.4rem;padding:.35rem .5rem}
 .studio-grid.with-chat{grid-template-columns:minmax(0,1fr) minmax(290px,330px)}
 .studio-chat{position:sticky;top:1rem;min-width:0}
 .run-explanation{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:15px;background:#fff;overflow:hidden;min-height:420px}

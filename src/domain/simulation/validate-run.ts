@@ -1,4 +1,4 @@
-import { connectionError, isBroker, serviceKinds, simulationLimits, supportsCacheLookup, type Dependency, type Scenario } from '../model/scenario'
+import { connectionError, isBroker, scheduledDefaults, serviceKinds, simulationLimits, supportsCacheLookup, type Dependency, type Scenario } from '../model/scenario'
 
 export class SimulationError extends Error {}
 
@@ -29,7 +29,7 @@ export function validateTopology(scenario: Scenario, allowIncomplete = false) {
       throw new SimulationError('An outage must target an existing component.')
     }
     integer(fault.startMs, 0, workload.durationMs - 1, 'Outage start')
-    integer(fault.endMs, fault.startMs + 1, workload.durationMs, 'Outage end')
+    integer(fault.endMs, fault.startMs + 1, simulationLimits.virtualTimeMs, 'Outage end')
   }
   if (nodes.filter(node => node.kind === 'Gateway').length !== 1 ||
       !nodes.some(node => node.kind === 'Gateway' && node.id === workload.rootId)) {
@@ -103,10 +103,15 @@ export function validateTopology(scenario: Scenario, allowIncomplete = false) {
     }
     validated.push(edge)
   }
-  integer(workload.durationMs, 1, 600000, 'Workload duration')
-  integer(workload.arrivalRatePerSecond, 0, 1000, 'Arrival rate')
+  integer(workload.durationMs, 1, simulationLimits.virtualTimeMs, 'Workload duration')
+  if (!Number.isFinite(workload.arrivalRatePerSecond) || workload.arrivalRatePerSecond < 0 || workload.arrivalRatePerSecond > 1000) {
+    throw new SimulationError('Arrival rate must be between 0 and 1000 requests per second.')
+  }
   integer(workload.seed, 0, 0xffffffff, 'Seed')
-  integer(Math.ceil(workload.durationMs * workload.arrivalRatePerSecond / 1000), 0, 10000, 'Request count')
+  integer(Math.ceil(workload.durationMs * workload.arrivalRatePerSecond / 1000), 0, simulationLimits.requestCount, 'Request count')
+  const scheduledCount = nodes.filter(node => node.kind === 'Scheduler')
+    .reduce((sum, node) => sum + Math.ceil(workload.durationMs / (node.scheduleIntervalMs ?? scheduledDefaults.scheduleIntervalMs)), 0)
+  if (!allowIncomplete) integer(scheduledCount, 0, simulationLimits.requestCount, 'Scheduled trigger count')
   if (allowIncomplete) return
   const disconnected = nodes.find(node => node.id !== workload.rootId && !edges.some(edge => edge.target === node.id))
   if (disconnected) throw new SimulationError(`Connect ${disconnected.name} to the gateway path before running.`)

@@ -1,5 +1,19 @@
 import { expect, test } from '@playwright/test'
 
+test('a one-day database outage works with a sparse workload', async ({ page }) => {
+  await page.goto('/studio')
+  await page.getByText('Workload settings', { exact: true }).click()
+  await page.getByLabel('Simulation duration (seconds)').fill('86400')
+  await page.getByLabel('Requests per second').fill('0.01')
+  await page.getByRole('button', { name: 'Save workload' }).click()
+  await expect(page.getByText('Workload saved.')).toBeVisible()
+  await page.getByLabel('Architecture prompt').fill('Take Database down for 1 day')
+  await page.getByRole('button', { name: 'Preview experiment' }).click()
+  await expect(page.getByText('Schedule outage [0, 86400000) ms.')).toBeVisible()
+  await page.getByRole('button', { name: 'Run experiment' }).click()
+  await expect(page.getByText('0 of 864 requests', { exact: true })).toBeVisible()
+})
+
 test('local edits bind the resolved target and report malformed responses', async ({ page }) => {
   await page.addInitScript(() => {
     let requests = 0

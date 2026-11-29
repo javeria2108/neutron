@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import type { ConversationEntry, Project } from "@/application/projects";
 import ProjectLibrary from "./project-library";
 import StudioLoading from "./studio-loading";
+import WorkloadSettings from "./workload-settings";
 import Link from "next/link";
 import {
   Background,
@@ -333,6 +334,7 @@ function Workbench() {
             <button aria-expanded={panel === "settings"} onClick={() => setPanel(panel === "settings" ? null : "settings")}>Inspector</button>
             </div>
           </div>
+          <WorkloadSettings scenario={scenario} update={setScenario} />
           {architecture && <div className="architecture-views">
             {architecture.workflows.length > 0 && (
               <label>Canvas view <select value={activeView} onChange={event => switchView(Number(event.target.value))}>

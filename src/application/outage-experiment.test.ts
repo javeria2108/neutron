@@ -31,7 +31,21 @@ test("compares a named worker outage and repair under the same upload workload",
 test("rejects invalid schedules and repairs without an outage", () => {
   const scenario = checkoutScenario();
   expect(previewOutage(scenario, "Take Orders down for 1.5 seconds starting at 2 seconds").schedule).toBe("[2000, 3500) ms");
-  expect(() => previewOutage(scenario, "Take Orders down for 61 seconds")).toThrow("Outage end");
+  expect(() => previewOutage(scenario, "Take Orders down for 8 days")).toThrow("Outage end");
+  expect(() => previewOutage(scenario, "Take Orders down for 1 second starting at 1 minute")).toThrow("Outage start");
   expect(() => previewOutage(scenario, "Take Unknown down for 1 second")).toThrow("No service");
   expect(() => previewOutage(scenario, "Repair Orders")).toThrow("no scheduled outage");
+});
+
+test("supports outages longer than the default workload and a full-day sparse run", () => {
+  const scenario = checkoutScenario();
+  const short = previewOutage(scenario, "Take Database down for 1 day");
+  expect(short.schedule).toBe("[0, 86400000) ms");
+  expect(short.experiment.faulted.workload.durationMs).toBe(60000);
+  const long = previewOutage({
+    ...scenario, workload: { ...scenario.workload, durationMs: 86400000, arrivalRatePerSecond: 0.01 },
+  }, "Take Database down for 1 day");
+  const { result } = compareOutage(long.experiment, {});
+  expect(result.metrics).toMatchObject({ attempted: 864, failed: 864 });
+  expect(result.faultTimeline.at(-1)?.timeMs).toBe(86400000);
 });
